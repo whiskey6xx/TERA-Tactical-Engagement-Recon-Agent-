@@ -31,6 +31,8 @@ That is the honest frame. It is **not** a call to attack anyone.
 - [`POSTS.md`](POSTS.md) — ready-to-edit copy for each venue.
 - [`TARGETS.md`](TARGETS.md) — venue map, rules and status.
 - [`CHECKLIST.md`](CHECKLIST.md) — sequenced launch, not a carpet bomb.
+- [`CALL-TO-ACTION.md`](CALL-TO-ACTION.md) — the urgent, revolutionary framing.
+  Read it before writing a post; keep the legal line intact.
 
 ## First three actions
 

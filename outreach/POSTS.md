@@ -155,3 +155,59 @@ Format: 20-minute talk + 10-minute demo; or a 2-hour workshop.
 ```
 - [TERA-NOVA](https://github.com/whiskey6xx/TERA-Tactical-Engagement-Recon-Agent-) - Local-first, MIT-licensed pentest agent for ordinary hardware with evidence-gated access.
 ```
+
+## Revolutionary short (Mastodon / Bluesky / leftist tech)
+
+```
+They priced safety. We are taking it back.
+
+Security is a subscription. Surveillance is the default. People are being
+disappeared while data brokers sell the map.
+
+TERA-NOVA: local-first, MIT, Steam Deck pentest agent. Own your network. Teach
+one person. Fork it. 1.0 = one click on ordinary hardware.
+
+Authorized testing only. No cloud. No telemetry.
+
+https://github.com/whiskey6xx/TERA-Tactical-Engagement-Recon-Agent-
+
+#MutualAid #InfoSec #OpenSource #AbolishSurveillance #SteamDeck
+```
+
+## Revolutionary long (Reddit / forum / newsletter)
+
+```
+They priced safety. We are taking it back.
+
+People are being snatched off the street by immigration enforcement. People are
+dying in detention and at the border. Data brokers sell the addresses. Facial
+recognition points the way. Landlords, employers, schools and police buy the
+same prediction machines. The network is the infrastructure that makes the
+violence scalable.
+
+And the answer we are sold is a subscription: endpoint agents, cloud dashboards,
+threat-intel feeds, compliance packages. Security has been repackaged as a
+luxury good, and if you cannot pay, you are told you do not deserve to know what
+is happening on the network you already own.
+
+TERA-NOVA is an MIT, local-first pentest agent for people who were never
+supposed to have one. Steam Deck. Refurbished laptop. Community room. The vault
+stays on your disk: no cloud, no telemetry, no subscription. 98 templates,
+54 runbooks, 41 KB notes. Every access claim needs a command, output, timestamp
+and a manual confirmation step; no evidence, no win.
+
+This is not a call to attack ICE or a hospital or a stranger's router. That is
+not revolution. Point it at your own network, your co-op, your clinic, your
+tenant union — with written permission. The target is the infrastructure of
+dependence: the cloud account you cannot inspect, the router you cannot
+configure, the data broker that knows where you sleep.
+
+The work: fork it, run it on hardware you already own, map your own network,
+teach one person this week, build a local tech crew, contribute your device
+class or your language. 1.0 is one click on a machine that costs less than a
+phone. Until then we build in public and do not pretend it is finished.
+
+Authorized testing only. No persistence, no evasion, no mass exploitation.
+
+https://github.com/whiskey6xx/TERA-Tactical-Engagement-Recon-Agent-
+```
