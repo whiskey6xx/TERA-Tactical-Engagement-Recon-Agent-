@@ -31,8 +31,9 @@ TERA-NOVA is an attempt to move that power into the open:
   credential, a session, a command and its output are. `/evidence` is the
   contract.
 - **Community-owned direction.** Forks, device classes, runbooks and regional
-  legal guidance should be contributed by the people who use them. No single
-  company should decide the roadmap.
+  legal guidance should be contributed by the people who use them. The people
+  who use this technology should democratically decide where it goes; no single
+  company should own the roadmap.
 - **Safety is structural.** Scope, authorization, approvals and the "never do
   this" list in each device class live in code and documentation, not in a
   promise.

@@ -8,9 +8,10 @@ network pentesting agent for ordinary hardware.**
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
 [![Local models only](https://img.shields.io/badge/models-local%20only-2ea043.svg)](#models)
 
-> **Authorized testing only.** Use TERA-NOVA only on systems you own or have
-> explicit written permission to test. Read [LEGAL.md](LEGAL.md) before your
-> first run. Unauthorized access is illegal in most jurisdictions.
+> **Strictly for legal, authorized purposes only.** Use TERA-NOVA only on
+> systems you own or have explicit written permission to test. Read
+> [LEGAL.md](LEGAL.md) before your first run. Unauthorized access is illegal in
+> most jurisdictions.
 
 ---
 
@@ -45,7 +46,8 @@ TERA-NOVA moves that power into the open:
 - **Evidence over vibes.** `/evidence` shows the command, output, timestamp and
   confirmation steps. No evidence means no access.
 - **Community-owned direction.** Fork it, add your router, translate the docs,
-  challenge the roadmap.
+  challenge the roadmap. The people who use the technology should democratically
+  decide where it goes.
 - **Safety is structural.** Scope, authorization, approvals, credential budgets
   and each class's "never do this" live in code and documentation.
 

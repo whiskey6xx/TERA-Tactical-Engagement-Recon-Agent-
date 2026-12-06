@@ -39,6 +39,10 @@ Tests never scan a real network; they use documentation ranges and stubs. A
 temporary vault is created with `TERANOVA_VAULT`, so your engagement data is
 not touched.
 
+Hosted CI is intentionally not included: this repository uses Git's SHA-256
+object format, which `actions/checkout` cannot currently fetch. Run the suite
+locally before a pull request.
+
 ## Adding a template
 
 1. Read `docs/ADD-A-TEMPLATE.md`.
