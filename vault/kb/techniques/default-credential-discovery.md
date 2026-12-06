@@ -36,9 +36,8 @@ Before guessing, read. Defaults are frequently published *on the device*.
 The Verizon CR1000B in this repo is the worked example: the vendor guide states
 the label carries the Wi-Fi name, Wi-Fi password, local URL and network settings
 password, and the login is `admin` / `password`
-([vendor guide](https://www.verizon.com/content/dam/verizon/support/consumer/documents/internet/verizon-cr1000b-router-guide.pdf),
-[vault note](../research/cr1000b.md)). That is a *confirmed* candidate, not a
-guess — it belongs first in the queue.
+([vendor guide](https://www.verizon.com/content/dam/verizon/support/consumer/documents/internet/verizon-cr1000b-router-guide.pdf)).
+That is a *confirmed* candidate, not a guess — it belongs first in the queue.
 
 ## The three policies that decide the attempt budget
 
