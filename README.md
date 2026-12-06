@@ -60,9 +60,10 @@ TERA-NOVA moves that power into the open:
 ## Why now
 
 Safety is priced as a subscription. Surveillance is the default. People are
-being disappeared while data brokers sell the map, and the network is the
-infrastructure that makes it scalable. If you cannot pay for the dashboard, you
-are told you do not deserve to understand the network you already own.
+being snatched off the street by immigration enforcement and dying in detention
+while data brokers sell the map. The network is the infrastructure that makes
+the violence scalable. If you cannot pay for the dashboard, you are told you do
+not deserve to understand the network you already own.
 
 We refuse. This is a tool for the people who were expected to accept the black
 box: tenants, workers, cooperatives, clinics, community networks, small
