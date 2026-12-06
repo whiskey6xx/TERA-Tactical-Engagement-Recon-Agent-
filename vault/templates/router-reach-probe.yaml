@@ -1,0 +1,60 @@
+# When the router refuses the normal way in, look for the way it does not.
+#
+# A guest/isolated SSID usually blocks clients from *reaching the router*, but
+# routers are full of alternate doors: a second management port, the IPv6
+# link-local address (often left open when IPv4 is filtered), DNS or UPnP
+# listeners, or the same UI on the other stack. This template walks those doors
+# and reports each one honestly, so the run learns whether the block is total or
+# only on the paths it tried first.
+id: router-reach-probe
+name: Find another way to reach the router
+stage: access
+applies_to: []
+requires: [net:isolated]
+signature: []
+noise: low
+blast: low
+timeout: 420
+success: [router:alternate-path]
+produces: [router:alternate-path, router:reachable]
+
+steps:
+  - name: gateway identity and route
+    host: true
+    run: >
+      bash -lc '
+      GW=$(ip route show default | sed -n "s/.* via \([^ ]*\).*/\1/p" | head -1);
+      IF=$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1);
+      echo "gateway=$GW iface=$IF";
+      ip -4 addr show dev "$IF" | sed -n "s/.*inet \([^ ]*\).*/local=\1/p" | head -1;
+      ip -6 neigh show dev "$IF" | grep -i router | head -3'
+
+  - name: every TCP port on the gateway, not just the usual ones
+    run: >
+      bash -lc '
+      GW=$(ip route show default | sed -n "s/.* via \([^ ]*\).*/\1/p" | head -1);
+      # every port, but bounded: a couple of minutes, never the whole budget
+      nmap -sT -Pn -p- -T4 --min-rate 800 --max-retries 0 --host-timeout 150s "$GW" 2>/dev/null
+        | grep -E "^[0-9]+/tcp .*open|Nmap done" | head -40 || true'
+
+  - name: IPv6 link-local, the door IPv4 filtering forgets
+    host: true
+    run: >
+      bash -lc '
+      IF=$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1);
+      R6=$(ip -6 neigh show dev "$IF" | grep -i router | awk "{print \$1}" | head -1);
+      if [ -z "$R6" ]; then echo "no IPv6 router"; exit 0; fi;
+      echo "router6=$R6";
+      curl -g -sk -m 5 -o /dev/null -w "https6=%{http_code}\n" "https://[$R6]/" || true;
+      curl -g -s -m 5 -o /dev/null -w "http6=%{http_code}\n" "http://[$R6]/" || true;
+      nc -6 -z -w 3 "$R6" 80 443 2>&1 | head -4 || true'
+
+  - name: DNS, SSDP and anything else that answers without being addressed
+    host: true
+    run: >
+      bash -lc '
+      GW=$(ip route show default | sed -n "s/.* via \([^ ]*\).*/\1/p" | head -1);
+      (command -v dig >/dev/null && dig +time=2 +tries=1 +short @"$GW" example.com | head -2) || echo "no dig";
+      (command -v upnpc >/dev/null && timeout 8 upnpc -l 2>&1 | head -6) || echo "no upnpc";
+      timeout 6 curl -s -m 4 "http://$GW:1900/" -o /dev/null -w "ssdp=%{http_code}\n" || true;
+      echo "arp="; (arp -n "$GW" 2>/dev/null || ip neigh show "$GW") | tail -2 || true'

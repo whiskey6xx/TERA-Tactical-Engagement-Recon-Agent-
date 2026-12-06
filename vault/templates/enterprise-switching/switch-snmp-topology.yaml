@@ -1,0 +1,51 @@
+# Topology reading with SNMP, LLDP and CDP.
+#
+# A readable community gives the segment's wiring: LLDP neighbours (IEEE
+# 802.1AB, LLDP-MIB 1.0.8802.1.1.2), Cisco CDP (CISCO-CDP-MIB 1.3.6.1.4.1.9.9.23),
+# the bridge port to ifIndex map, and the ENTITY-MIB identity block. That is how
+# a flat "unknown host" becomes a diagram of switches, uplinks and access ports.
+# Read-only: snmpwalk and snmpget only, never a set.
+# Sources: IEEE 802.1AB LLDP-MIB; CISCO-CDP-MIB (cdpCacheDevicePort
+#   1.3.6.1.4.1.9.9.23.1.2.1.7); Cisco hardening guide.
+id: switch-snmp-topology
+name: Switch SNMP topology (LLDP, CDP, bridge ports)
+stage: access
+applies_to: [network-device]
+requires: [host:live, "device:family=network"]
+signature: [snmp:community, service:snmp, port:161]
+noise: low
+blast: low
+timeout: 600
+success: [snmp:community, device:model]
+produces: [snmp:community, device:model, device:vendor]
+
+steps:
+  - name: interfaces
+    tool: snmp_probe
+    args: {target: "{target}", depth: interfaces}
+    keep_going: true
+
+  - name: lldp neighbours
+    tool: snmp_probe
+    args: {target: "{target}", depth: neighbours}
+    keep_going: true
+
+  - name: lldp and cdp tables
+    run: |-
+      for c in public private; do
+        echo "== $c lldp rem"
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.0.8802.1.1.2.1.4.1.1 2>/dev/null | head -24
+        echo "== $c cdp cache"
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.3.6.1.4.1.9.9.23.1.2.1 2>/dev/null | head -24
+      done
+    keep_going: true
+
+  - name: bridge port map and port aliases
+    run: |-
+      for c in public private; do
+        echo "== $c bridge port to ifindex"
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.3.6.1.2.1.17.1.4.1.2 2>/dev/null | head -24
+        echo "== $c ifAlias"
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.3.6.1.2.1.31.1.1.1.18 2>/dev/null | head -24
+      done
+    keep_going: true

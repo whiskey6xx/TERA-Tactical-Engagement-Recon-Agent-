@@ -1,0 +1,44 @@
+# Domain-controller role identification.
+#
+# A domain controller is not just "a Windows box with 445 open": Kerberos 88,
+# LDAP 389/636, the global catalog 3268 and DNS together are the DC signature.
+# This template establishes those facts and reads the rootDSE anonymously.
+# Sources: Microsoft AD DS overview; HackTricks 88/389; RFC 4511/4120.
+id: ad-dc-identify
+name: AD domain controller identify
+stage: identify
+applies_to: [windows, server]
+requires: [host:live]
+signature: [service:kerberos, service:ldap, port:88, port:389, port:3268, port:636]
+noise: low
+blast: low
+timeout: 600
+success: [service:kerberos, service:ldap, service:ldap_anon]
+produces: [service:kerberos, service:ldap, service:ldap_anon, service:smb]
+
+steps:
+  - name: dc ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "53,88,135,139,389,445,464,636,3268,3269"}
+    keep_going: true
+
+  - name: smb domain hint
+    tool: smb_enum
+    args: {target: "{target}", mode: quick}
+    keep_going: true
+
+  - name: anonymous rootdse
+    tool: service_probe
+    args: {target: "{target}", port: 389}
+    keep_going: true
+
+  - name: dc role evidence
+    run: |
+      echo '[*] LDAP banner and naming context'
+      timeout 25 nxc ldap {target} 2>/dev/null | head -4
+      echo '[*] rootDSE via nmap (no ldapsearch dependency)'
+      timeout 35 nmap -sT -Pn -p389,636,3268 \
+        --script ldap-rootdse -T4 {target} 2>/dev/null \
+        | grep -Ei 'dnsHostName|defaultNamingContext|namingContexts|domainFunctionality|forestFunctionality|open' \
+        | head -20
+    keep_going: true

@@ -1,0 +1,76 @@
+# Enterprise firewall / UTM / VPN gateway - generic fingerprint pass.
+#
+# Goal: establish vendor, model, firmware or UI family before touching a
+# credential path. The checks are read-only: management ports, HTTPS/HTTP
+# landing page, web app surface, SNMP identity, and portal paths for the
+# common SSL-VPN products.
+#
+# Do not run vuln_scan here. On a firewall the management plane is production
+# infrastructure; the first pass is identity only. CVE checks belong in
+# enterprise-firewall-escalate after the device is identified.
+#
+# Sources: vendor admin guides (SonicWall, Fortinet, PAN-OS, Cisco ASA,
+# Check Point Gaia, Juniper J-Web, Sophos, pfSense, OPNsense, WatchGuard,
+# Zyxel, DrayTek) and the VPN portal paths in vendor docs. See
+# vault/kb/enterprise-firewalls/vendor-management-interfaces.md.
+id: enterprise-firewall-identify
+name: Enterprise firewall identify
+stage: identify
+applies_to: [network-device, web-appliance]
+requires: [host:live]
+signature:
+  - "device:family=firewall"
+  - "port:4443"
+  - "port:4444"
+  - "port:10443"
+  - "web:login"
+not_for: [printer, camera, nas, mobile-hotspot, phone, iot]
+noise: low
+blast: low
+timeout: 900
+runbook: attack-network-gear
+success: [device:vendor, device:model, web:title, web:login, app:version]
+produces: [device:vendor, device:model, app:version, web:title, web:login]
+
+steps:
+  - name: management ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "22,80,443,4443,4444,10443,8443,8080,830"}
+    keep_going: true
+
+  - name: https console
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: http console
+    tool: http_probe
+    args: {url: "http://{target}/"}
+    keep_going: true
+
+  - name: console surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  # Read-only path existence checks. These distinguish the four common
+  # SSL-VPN portals without trying a credential:
+  #   PAN-OS GlobalProtect, Cisco AnyConnect, FortiGate SSL-VPN,
+  #   Check Point Mobile Access / SonicWall SSL-VPN.
+  - name: vpn portal paths
+    run: |-
+      for p in /global-protect/login.esp /+CSCOE+/logon.html /remote/login /sslvpn /; do
+        code=$(curl -sk -o /dev/null --max-time 6 -w '%{http_code}' "https://{target}$p" 2>/dev/null)
+        [ "$code" != "000" ] && echo "$p $code"
+      done
+    keep_going: true
+
+  - name: vendor research
+    tool: research_device
+    args: {subject: "{model}"}
+    keep_going: true

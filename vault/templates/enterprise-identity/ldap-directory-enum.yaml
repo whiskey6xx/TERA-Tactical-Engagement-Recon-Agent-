@@ -1,0 +1,44 @@
+# LDAP directory enumeration, no assumptions about the base DN.
+#
+# Read the rootDSE first (namingContexts, dnsHostName, supported controls), then
+# stop. Guessing a base DN produces noise and no data. If anonymous reads are
+# disabled, record that as the result and move to a credentialed path.
+# Sources: RFC 4511/4512; Microsoft AD DS; HackTricks 389.
+id: ldap-directory-enum
+name: LDAP directory enumerate
+stage: identify
+applies_to: [windows, linux, server]
+requires: [host:live]
+signature: [service:ldap, port:389, port:636, service:ldap_anon]
+noise: low
+blast: low
+timeout: 600
+success: [service:ldap_anon, service:ldap]
+produces: [service:ldap, service:ldap_anon, service:ldaps]
+
+steps:
+  - name: ldap ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "389,636,3268,3269"}
+    keep_going: true
+
+  - name: anonymous rootdse
+    tool: service_probe
+    args: {target: "{target}", port: 389}
+    keep_going: true
+
+  - name: rootdse details
+    run: |
+      timeout 35 nmap -sT -Pn -p389,636 --script ldap-rootdse,ssl-cert -T4 {target} 2>/dev/null \
+        | grep -Ei 'namingContexts|dnsHostName|domainFunctionality|forestFunctionality|supportedLDAPVersion|Subject:|open' \
+        | head -30
+    keep_going: true
+
+  - name: tls and bind posture
+    run: |
+      echo '[*] LDAPS certificate'
+      timeout 15 openssl s_client -connect {target}:636 -servername {target} \
+        </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer 2>/dev/null | head -4
+      echo '[*] anonymous bind result'
+      timeout 20 nxc ldap {target} 2>/dev/null | head -5
+    keep_going: true

@@ -1,0 +1,29 @@
+# Linux host on the LAN.
+#
+# SSH first: a credential beats an exploit and leaves a clean, attributable
+# trail. Then the local enumeration runs immediately so the plan knows what the
+# account can become before deciding whether escalation is worth it.
+id: soho-linux-host
+name: SOHO Linux host
+stage: access
+applies_to: [linux, server]
+signature: [service:ssh]
+requires: [service:ssh]
+noise: low
+blast: high
+timeout: 900
+success: [credential:ssh]
+produces: [credential:ssh, access:user, privesc:path]
+
+steps:
+  - name: SSH surface
+    run: "timeout 30 nmap -sT -Pn -p 22 -sV --script ssh-auth-methods,banner {target} 2>/dev/null | grep -E 'open|SSH|auth' | head -12"
+
+  - name: credential check
+    tool: cred_test
+    args: {target: "{target}", service: "ssh"}
+
+  - name: local enumeration
+    tool: privesc_scan
+    args: {target: "{target}", platform: "linux"}
+    depends_on: credential:ssh

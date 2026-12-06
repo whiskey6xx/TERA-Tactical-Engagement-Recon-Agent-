@@ -1,0 +1,43 @@
+# SMB enumeration, authenticated or anonymous.
+#
+# The full pass is only worth its noise when the quick pass found a reason:
+# readable shares, a domain name, or SMB signing disabled. It lists users,
+# groups and sessions so the next decision is about a principal, not a port.
+# Sources: HackTricks SMB; Microsoft SMB security hardening.
+id: smb-enum-deep
+name: SMB deep enumerate
+stage: identify
+applies_to: [windows, nas, server]
+requires: [host:live]
+signature: [service:smb, share:smb, port:445]
+noise: medium
+blast: low
+timeout: 900
+success: [share:smb, smb:signing_off]
+produces: [share:smb, smb:signing_off, service:smb]
+
+steps:
+  - name: full smb enumerate
+    tool: smb_enum
+    args: {target: "{target}", mode: full}
+    keep_going: true
+
+  - name: rpc null queries
+    run: |
+      for q in enumdomusers enumdomgroups enumdomains getdompwinfo; do
+        echo "== $q"
+        rpcclient -U '' -N {target} -c "$q" 2>&1 | head -18
+      done
+    keep_going: true
+
+  - name: shares sessions and groups
+    run: |
+      timeout 90 nmap -sT -Pn -p445 -T4 \
+        --script smb-enum-shares,smb-enum-sessions,smb-enum-groups {target} 2>/dev/null \
+        | tail -50
+    keep_going: true
+
+  - name: candidate exploits for the fingerprint
+    tool: exploit_search
+    args: {query: "smb windows"}
+    keep_going: true

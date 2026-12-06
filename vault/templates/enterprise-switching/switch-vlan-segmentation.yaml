@@ -1,0 +1,53 @@
+# VLAN and segmentation discovery.
+#
+# The VLAN names and the port VLAN IDs (PVIDs) tell you what the network is
+# supposed to look like - MGMT, PCI, VOICE, GUEST - and the bridge table tells
+# you what it actually looks like. A design that promises segmentation but
+# shows one flat VLAN with every port untagged is a finding, and a MAC/ARP
+# table maps devices to physical ports without touching a single host.
+# Read-only: Q-BRIDGE-MIB and BRIDGE-MIB walks.
+# Sources: RFC 4363 (Q-BRIDGE-MIB); RFC 4188 (BRIDGE-MIB);
+#   IEEE 802.1Q; Cisco VLAN security guidance.
+id: switch-vlan-segmentation
+name: Switch VLAN and segmentation discovery
+stage: access
+applies_to: [network-device]
+requires: [host:live, "device:family=network"]
+signature: [snmp:community, port:161, service:snmp]
+noise: low
+blast: low
+timeout: 600
+success: [snmp:community]
+produces: [snmp:community, device:model]
+
+steps:
+  - name: vlan names
+    tool: snmp_probe
+    args: {target: "{target}", depth: vlan}
+    keep_going: true
+
+  - name: vlan table and egress ports
+    run: |-
+      for c in public private; do
+        echo "== $c dot1qVlanStatic entry"
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.3.6.1.2.1.17.7.1.4.1.1 2>/dev/null | head -30
+        echo "== $c port pvid"
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.3.6.1.2.1.17.7.1.4.5.1.1 2>/dev/null | head -30
+      done
+    keep_going: true
+
+  - name: mac table
+    run: |-
+      for c in public private; do
+        echo "== $c dot1dTpFdb"
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.3.6.1.2.1.17.4.3.1 2>/dev/null | head -40
+      done
+    keep_going: true
+
+  - name: arp table
+    run: |-
+      for c in public private; do
+        echo "== $c ipNetToMedia"
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.3.6.1.2.1.4.22.1 2>/dev/null | head -40
+      done
+    keep_going: true

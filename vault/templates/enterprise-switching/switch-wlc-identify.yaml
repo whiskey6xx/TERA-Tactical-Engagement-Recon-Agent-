@@ -1,0 +1,44 @@
+# Wireless LAN controllers and controller-managed switching.
+#
+# A WLC (Cisco AireOS/9800, Aruba Mobility Controller, UniFi console) knows every
+# AP and client, and its management UI is the highest-value login on the wireless
+# side. The port shape identifies it: UniFi device inform to 8080 and GUI/API on
+# 8443 (UniFi "Required Ports Reference"), Cisco WLC management on 22/23/80/443
+# with CAPWAP 5246/5247 UDP carrying AP traffic (RFC 5415).
+# SNMP on a WLC also exposes the AP inventory and, with a write community, the
+# whole wireless configuration. Read-only observation only.
+# Sources: Cisco AireOS WLC documentation; UniFi "Required Ports Reference"
+#   https://help.ui.com/hc/en-us/articles/218506997-Required-Ports-Reference
+id: switch-wlc-identify
+name: Wireless LAN controller identify (WLC, UniFi, Mobility)
+stage: identify
+applies_to: [network-device, web-appliance]
+requires: [host:live, "device:family=network"]
+signature: [port:8443, port:8080, device:vendor=Ubiquiti]
+noise: low
+blast: low
+timeout: 600
+success: [device:model, device:vendor, web:ui]
+produces: [device:model, device:vendor, web:ui, service:https]
+
+steps:
+  - name: controller ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "22,23,80,443,8443,8080"}
+    keep_going: true
+
+  - name: web ui title
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: https on 8443 and cert subject
+    run: |-
+      timeout 15 curl -sk -o /dev/null -w 'code=%{http_code} redirect=%{redirect_url}\n' "https://{target}:8443/" 2>/dev/null
+      timeout 20 openssl s_client -connect {target}:443 -servername {target} </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates 2>/dev/null
+    keep_going: true
+
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true

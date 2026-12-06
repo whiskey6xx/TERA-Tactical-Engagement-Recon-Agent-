@@ -1,0 +1,62 @@
+# Check Point Gaia / Quantum Security Gateway fingerprint (read-only).
+#
+# Gaia Portal is HTTPS (443) and Gaia Clish/SSH is 22. Remote Access VPN /
+# Mobile Access portals are HTTPS too; /sslvpn is the documented Mobile Access
+# portal path. The default first-time Gaia credentials are admin/admin; the
+# first-time wizard forces a change, so a production gateway normally does not
+# still have them.
+#
+# This template does not authenticate. A Check Point management server or
+# gateway can be paired with a separate management appliance; do not assume the
+# address you can reach is the management server.
+#
+# Sources: Check Point Gaia installation/upgrade guides (first-time admin/admin),
+# Gaia system information (`show version all`), Check Point CVE-2024-24919
+# advisory/blog. See vault/kb/enterprise-firewalls/vendor-management-interfaces.md.
+id: checkpoint-gaia-identify
+name: Check Point Gaia identify
+stage: identify
+applies_to: [network-device, web-appliance]
+requires: [host:live, "device:vendor=Check Point"]
+signature: ["web:ui", "device:vendor", "service:https", "port:443", "web:login"]
+noise: low
+blast: low
+timeout: 720
+runbook: attack-network-gear
+success: [app:version, device:model, web:title, web:login, device:firmware]
+produces: [app:version, device:model, web:title, web:login, device:firmware]
+
+steps:
+  - name: management and portal ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "22,80,443,4434,8080"}
+    keep_going: true
+
+  - name: https console
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: console surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  # Gaia Portal, Mobile Access and client download paths. GET only.
+  - name: gaia and mobile access paths
+    run: |-
+      for p in /sslvpn /clients/ /Login/Login /; do
+        code=$(curl -sk -o /dev/null --max-time 6 -w '%{http_code}' "https://{target}$p" 2>/dev/null)
+        [ "$code" != "000" ] && echo "$p $code"
+      done
+    keep_going: true
+
+  - name: vendor research
+    tool: research_device
+    args: {subject: "Check Point Gaia Quantum Security Gateway"}
+    keep_going: true

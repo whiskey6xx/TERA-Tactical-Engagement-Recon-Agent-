@@ -1,0 +1,30 @@
+# IP camera access (post-identification).
+#
+# Default vendor credentials, unauthenticated snapshot endpoints, and known
+# firmware CVEs. Access is proven by an authenticated device-information call,
+# not by pulling video. No recording, no firmware changes.
+id: camera-access
+name: Camera access
+stage: access
+applies_to: [camera]
+requires: [web:ui, host:live]
+signature: [web:ui, port:554, service:onvif]
+noise: medium
+blast: high
+timeout: 700
+success: [credential:web, access:admin, credential:any]
+produces: [credential:web, access:admin]
+
+steps:
+  - name: web fingerprint
+    tool: web_scan
+    args: {target: "{url}"}
+
+  - name: default credentials
+    tool: web_crack
+    args: {target: "{url}", max_attempts: 3}
+
+  - name: camera cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "camera,onvif,hikvision,dahua,axis"}
+    keep_going: true

@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in TERA-NOVA is wrong or crashes.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not include live credentials, customer data, target IPs or a real
+        vault.** Use documentation addresses (192.0.2.0/24) or a disposable
+        local target.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Command, mode, session id, and the exact error.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      placeholder: "0.2.0 or git rev-parse HEAD"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware and model
+      placeholder: "Steam Deck, 16 GB, qwen2.5-coder:7b, 16k context"
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of ./tn --doctor
+      render: text
+  - type: checkboxes
+    id: legal
+    attributes:
+      label: Legal
+      options:
+        - label: I was testing a system I own or have written permission to test.
+          required: true
+        - label: This report contains no live credentials or customer data.
+          required: true

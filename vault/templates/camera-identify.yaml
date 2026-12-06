@@ -1,0 +1,45 @@
+# IP camera identification.
+#
+# Cameras are found through RTSP (554) and ONVIF (SOAP over HTTP, usually 80/443/
+# 8000/8080). RTSP OPTIONS/DESCRIBE reveals server header and codecs; ONVIF
+# device_service reveals manufacturer and firmware. Read-only; do not pull
+# streams or record.
+# Source: HackTricks RTSP/ONVIF; common camera defaults.
+id: camera-identify
+name: Camera identify
+stage: identify
+applies_to: [camera, embedded]
+requires: [host:live]
+signature: [service:rtsp, service:onvif, port:554]
+noise: low
+blast: low
+timeout: 600
+success: [device:model, device:vendor, web:ui]
+produces: [device:model, device:vendor, web:title]
+
+steps:
+  - name: service scan
+    tool: net_scan
+    args: {target: "{target}", depth: services}
+
+  - name: rtsp options
+    run: "curl -s -m 6 -X OPTIONS rtsp://{target}:554/ -D - -o /dev/null; curl -s -m 6 -X DESCRIBE rtsp://{target}:554/ -D - -o /dev/null"
+    keep_going: true
+
+  - name: camera ports
+    run: "nmap -sT -Pn -p80,443,554,8000,8080,8443,8554 -T4 --script http-title,banner {target}"
+    keep_going: true
+
+  - name: onvif wsdl
+    run: "curl -s -m 6 http://{target}/onvif/device_service -o /dev/null -w 'onvif %{http_code}\n'; curl -s -m 6 http://{target}/onvif/device_service?wsdl -o /dev/null -w 'wsdl %{http_code}\n'"
+    keep_going: true
+
+  - name: web surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: camera cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "camera,rtsp,onvif,hikvision,dahua"}
+    keep_going: true

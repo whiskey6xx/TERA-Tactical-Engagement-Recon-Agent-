@@ -1,0 +1,47 @@
+# Managed switch / network gear identification.
+#
+# Switches are rarely exploitable from the LAN side; the value is topology and
+# misconfiguration: sysDescr/model, ifTable, VLANs, the dot1d MAC table, and
+# management-plane exposure (telnet/ssh/http). Read-only SNMP with the classic
+# public/private communities is the standard way in.
+# Source: HackTricks SNMP enumeration; PTES network mapping.
+id: network-switch-identify
+name: Switch / network gear identify
+stage: identify
+applies_to: [network-device, embedded]
+requires: [host:live, "device:family=network"]
+signature: [service:snmp, snmp:community, port:22, port:23]
+noise: low
+blast: low
+timeout: 600
+success: [device:model, device:vendor, snmp:community]
+produces: [device:model, device:vendor, service:ssh, service:telnet]
+
+steps:
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+
+  - name: system group
+    run: |-
+      for c in public private; do echo "== $c"; snmpwalk -v2c -c $c -t 4 -r 1 {target} 1.3.6.1.2.1.1 2>/dev/null | head -20; done
+    keep_going: true
+
+  - name: interfaces and mac table
+    run: |-
+      for c in public private; do for oid in 1.3.6.1.2.1.2.2.1.2 1.3.6.1.2.1.17.4.3.1.2 1.3.6.1.2.1.4.20.1.1; do echo "== $c $oid"; snmpwalk -v2c -c $c -t 4 -r 1 {target} $oid 2>/dev/null | head -20; done; done
+    keep_going: true
+
+  - name: management ports
+    tool: net_scan
+    args: {target: "{target}", depth: services}
+
+  - name: banners
+    run: |-
+      nmap -sT -Pn -p22,23,80,443,161,830 -T4 --script banner {target} 2>/dev/null | tail -30
+    keep_going: true
+
+  - name: gear cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "snmp,network,cisco,juniper,fortinet"}
+    keep_going: true

@@ -1,0 +1,27 @@
+# NAS or file server sharing over SMB.
+#
+# Shares first, credentials second: a readable share is a finding before any
+# password is tried, and anonymous access is common on consumer NAS boxes.
+id: soho-smb-nas
+name: SOHO NAS shares
+stage: identify
+applies_to: [server, embedded, unknown]
+signature: [service:smb, share:smb]
+requires: [service:smb]
+noise: low
+blast: medium
+timeout: 600
+success: [share:smb]
+produces: [share:smb, data:obtained]
+
+steps:
+  - name: share enumeration
+    run: "timeout 60 enum4linux-ng -S -s {target} 2>&1 | head -50"
+    keep_going: true
+
+  - name: anonymous listing
+    run: "timeout 40 smbclient -L //{target}/ -N 2>&1 | head -30"
+
+  - name: readable share bodies
+    run: "for s in backup share public data media; do echo \"== $s\"; timeout 25 smbclient //{target}/$s -N -c 'ls' 2>&1 | head -12; done"
+    keep_going: true

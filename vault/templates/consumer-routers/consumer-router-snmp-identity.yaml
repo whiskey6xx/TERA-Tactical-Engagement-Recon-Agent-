@@ -1,0 +1,41 @@
+# SNMP identity on a consumer router or ISP gateway.
+#
+# SNMP is usually off on retail routers, but ISP-supplied gateways and prosumer
+# boxes still answer `public` often enough to be worth one cheap, quiet pass. A
+# readable community gives model, serial, firmware, interfaces and neighbours -
+# identity that otherwise needs three HTTP pages and a login.
+#
+# Read-only: get/walk only. A write community is recorded as `snmp:write`, never
+# used for snmpset - writing OIDs on a live gateway is an outage.
+#
+# Sources: vendor SNMP docs; common community-string surveys; CISA/ISC advisories
+# on default SNMP communities.
+id: consumer-router-snmp-identity
+name: Consumer router SNMP identity
+stage: identify
+applies_to: [web-appliance, network-device, embedded]
+requires: [host:live, web:ui]
+signature: [service:snmp, port:161, snmp:community]
+noise: low
+blast: low
+timeout: 360
+success: [snmp:community]
+produces: [snmp:community, device:model, device:vendor, device:serial, device:firmware]
+
+steps:
+  - name: identity oids
+    tool: snmp_probe
+    args: {target: "{target}", depth: "identity"}
+    keep_going: true
+
+  - name: interfaces once a community answers
+    tool: snmp_probe
+    args: {target: "{target}", depth: "interfaces"}
+    depends_on: snmp:community
+    keep_going: true
+
+  - name: neighbours once a community answers
+    tool: snmp_probe
+    args: {target: "{target}", depth: "neighbours"}
+    depends_on: snmp:community
+    keep_going: true

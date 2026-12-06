@@ -1,0 +1,36 @@
+# Printer access (post-identification).
+#
+# Default admin passwords on printer web UIs are common (admin/admin,
+# admin/1234, admin/serial). Test with a bounded attempt list, then check for
+# firmware/JDWP files on the web root and CVE matches. Never submit a print
+# job or change settings without operator approval.
+id: printer-access
+name: Printer access
+stage: access
+applies_to: [printer]
+requires: [web:ui, host:live]
+signature: [web:ui, service:ipp, port:631]
+noise: medium
+blast: high
+timeout: 700
+success: [credential:web, access:admin]
+produces: [credential:web, access:admin]
+
+steps:
+  - name: web fingerprint
+    tool: web_scan
+    args: {target: "{url}"}
+
+  - name: default admin credentials
+    tool: web_crack
+    args: {target: "{url}", max_attempts: 3}
+
+  - name: admin paths and firmware files
+    run: |-
+      for p in /admin/ /cgi-bin/dynamic/printer/config.html /SSI/index.ssi /hp/device/this.LCDispatcher /.git/config /printer_status.xml; do code=$(curl -sk -o /dev/null --max-time 6 -w '%{http_code}' {url}$p 2>/dev/null); [ "$code" != "000" ] && echo "$p $code"; done
+    keep_going: true
+
+  - name: printer cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "printer,ipp"}
+    keep_going: true

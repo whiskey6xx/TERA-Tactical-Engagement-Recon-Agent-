@@ -1,0 +1,30 @@
+# Switch, router or AP with SNMP.
+#
+# Identity first: sysDescr carries the model and firmware, which is what CVE
+# lookup needs. A readable community is an information leak and often the config.
+id: network-gear
+name: Network gear SNMP
+stage: identify
+applies_to: [network-device]
+signature: [service:snmp, device:vendor]
+requires: [service:snmp, "device:family=network"]
+noise: low
+blast: low
+timeout: 600
+success: [snmp:community]
+produces: [device:model, snmp:community, device:vendor]
+
+steps:
+  - name: identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: "identity"}
+
+  - name: interfaces
+    tool: snmp_probe
+    args: {target: "{target}", depth: "interfaces"}
+    keep_going: true
+
+  - name: neighbours
+    tool: snmp_probe
+    args: {target: "{target}", depth: "neighbours"}
+    keep_going: true

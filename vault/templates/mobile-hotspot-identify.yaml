@@ -1,0 +1,42 @@
+# Phone personal-hotspot gateway identification.
+#
+# An iPhone hotspot hands out 172.20.10.0/28 with the phone as 172.20.10.1; an
+# Android hotspot typically uses 192.168.43.0/24. The gateway IS the phone:
+# there is no admin UI to log into and no router to root, and router templates
+# are the wrong tool. This pass proves what the gateway is, records it, and lets
+# the engagement move on to the clients on the hotspot.
+# Source: Apple hotspot range documentation / KQL hotspot detection; T-Mobile/
+# Android tethering ranges; HackTricks network-services basics.
+id: mobile-hotspot-identify
+name: Phone hotspot gateway identify
+stage: identify
+applies_to: [mobile-hotspot, phone]
+requires: [net:hotspot]
+signature: [net:hotspot, net:mobile]
+noise: low
+blast: low
+timeout: 420
+success: [device:model, device:vendor, web:title]
+produces: [device:model, device:vendor, web:title, service:http]
+
+steps:
+  - name: gateway ports
+    tool: net_scan
+    args: {target: "{target}", depth: services}
+
+  - name: gateway http fingerprints
+    run: "curl -sk -m 6 -D - http://{target}/ -o /dev/null; echo '---'; curl -sk -m 6 -D - https://{target}/ -o /dev/null"
+    keep_going: true
+
+  - name: phone gateway ports
+    run: "nmap -sT -Pn -p21,22,53,80,443,5353,62078,8080,49152 -T4 --script banner {target}"
+    keep_going: true
+
+  - name: upnp on the gateway
+    tool: upnp_probe
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: capture portal check
+    run: "curl -sk -m 6 -o /dev/null -w 'portal %{http_code} %{redirect_url}\n' http://captive.apple.com/hotspot-detect.html"
+    keep_going: true

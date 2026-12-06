@@ -1,0 +1,61 @@
+# VoIP / PBX identification and management surface.
+#
+# Read-only: one SIP OPTIONS probe, the AMI banner, HTTP GETs. No REGISTER, no
+# INVITE, no call, no voicemail access, no extension changes.
+# Ports: SIP 5060/5061, Cisco SCCP 2000, Asterisk Manager 5038, FreePBX
+# 80/443/8088/8089, Cisco/Avaya/Mitel web admin 80/443.
+# Sources: RFC 3261 (SIP), Asterisk manager.conf docs, FreePBX docs; see
+# kb/appliances/appliance-credentials.md and the vendor advisories in it.
+id: appliance-voip-pbx
+name: VoIP / PBX surface
+stage: identify
+applies_to: [web-appliance, embedded, server]
+requires: [host:live]
+signature: [port:5060, port:5061, port:5038, port:2000]
+noise: low
+blast: low
+timeout: 900
+success: [device:model, device:vendor, web:ui, port:5060]
+produces: [device:model, device:vendor, web:ui, cve:candidate]
+
+steps:
+  - name: voip ports
+    tool: net_scan
+    args:
+      target: "{target}"
+      depth: services
+      ports: "80,443,2000,5060,5061,5038,8088,8089"
+
+  # Max-Forwards: 0 keeps the OPTIONS from being forwarded to another proxy.
+  # The response Server/User-Agent headers name Asterisk, FreePBX, Cisco,
+  # Avaya or Mitel without registering an account.
+  - name: sip options
+    run: |-
+      printf 'OPTIONS sip:probe@%s SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:5060;branch=z9hG4bKtera\r\nMax-Forwards: 0\r\nFrom: <sip:probe@localhost>;tag=tera\r\nTo: <sip:probe@%s>\r\nCall-ID: tera-options\r\nCSeq: 1 OPTIONS\r\nContent-Length: 0\r\n\r\n' "{target}" "{target}" \
+        | timeout 6 nc -u -w 3 {target} 5060 2>/dev/null | head -20
+    keep_going: true
+
+  # AMI prints its version banner before authentication. That is a fingerprint,
+  # not a login: no Action: Login is sent.
+  - name: ami banner
+    run: |-
+      timeout 6 nc -w 3 {target} 5038 2>/dev/null | head -3
+    keep_going: true
+
+  - name: web admin
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: web surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: pbx cves
+    tool: vuln_scan
+    args:
+      target: "{target}"
+      severity: "high,critical"
+      tags: "asterisk,freepbx,voip,sip,cisco,avaya,mitel,pbx"
+    keep_going: true

@@ -1,0 +1,43 @@
+# Windows access attempts after identification.
+#
+# Standard LAN-side paths, in order of quietness: null/guest SMB sessions and
+# share mounts, RDP NLA/credential presence, WinRM, then credential tests. Every
+# attempt is bounded; no spraying beyond the operator policy and no persistence.
+# Source: HackTricks (SMB, RDP, WinRM); PTES exploitation.
+id: windows-access
+name: Windows access
+stage: access
+applies_to: [windows]
+requires: [host:live]
+signature: [service:smb, service:rdp, service:winrm, share:smb]
+noise: medium
+blast: high
+timeout: 900
+success: [credential:any, access:user, access:admin, share:smb]
+produces: [credential:any, access:user, share:smb]
+
+steps:
+  - name: share enumeration
+    tool: smb_enum
+    args: {target: "{target}", mode: quick}
+
+  - name: null session shares
+    run: "smbclient -L //{target}/ -N -m SMB2 2>&1 | head -40"
+    keep_going: true
+
+  - name: guest session
+    run: "smbclient -L //{target}/ -U 'guest%' -m SMB2 2>&1 | head -40"
+    keep_going: true
+
+  - name: netexec null and guest
+    run: "nxc smb {target} -u '' -p '' 2>&1 | tail -20; nxc smb {target} -u 'guest' -p '' 2>&1 | tail -20"
+    keep_going: true
+
+  - name: share permissions
+    run: "nmap -sT -Pn -p445 -T4 --script smb-enum-shares,smb-enum-sessions {target} 2>/dev/null | tail -45"
+    keep_going: true
+
+  - name: windows cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "smb,windows,rdp"}
+    keep_going: true

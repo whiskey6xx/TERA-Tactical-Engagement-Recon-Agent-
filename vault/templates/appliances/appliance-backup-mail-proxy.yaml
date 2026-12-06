@@ -1,0 +1,68 @@
+# Backup, mail-gateway and forward-proxy appliances: Veeam Backup &
+# Replication / Enterprise Manager, Barracuda Email Security Gateway,
+# Exchange (OWA/ECP), Squid.
+#
+# Read-only: version/endpoint GETs, proxy reachability. No backup job start or
+# delete, no restore, no mail send, no quarantine release, no proxy config
+# change.
+# Ports: Veeam B&R 9392/9419, Barracuda ESG 8000/443, Exchange 443/25,
+# Squid 3128/8080.
+# Sources: Veeam CVE-2024-40711 advisory, Barracuda ESG CVE-2023-2868
+# advisory, Microsoft Exchange ProxyLogon/ProxyShell advisories; see
+# kb/appliances/power-backup-proxy.md.
+id: appliance-backup-mail-proxy
+name: Backup / mail / proxy appliance surface
+stage: identify
+applies_to: [server, web-appliance, windows]
+requires: [host:live]
+signature: [port:9392, port:9419, port:3128, web:title=Veeam, web:title=Barracuda]
+noise: low
+blast: low
+timeout: 900
+success: [device:model, web:ui, port:9392, port:3128]
+produces: [device:model, device:vendor, web:ui, cve:candidate]
+
+steps:
+  - name: appliance ports
+    tool: net_scan
+    args:
+      target: "{target}"
+      depth: services
+      ports: "25,80,443,3128,8000,8080,9392,9419"
+
+  # Each endpoint is unauthenticated and answers 401/200/302; the status alone
+  # names the product. Nothing here logs in or changes state.
+  - name: management endpoints
+    run: |-
+      for p in /api/v1/serverInfo /api/ /cgi-mod/index.cgi /owa/ /ecp/; do
+        code=$(curl -sk -m 6 -o /dev/null -w '%{http_code}' "https://{target}$p" 2>/dev/null)
+        echo "https $p -> $code"
+      done
+      code=$(curl -s -m 6 -o /dev/null -w '%{http_code}' "http://{target}:9392/api/v1/serverInfo" 2>/dev/null)
+      echo "http :9392/api/v1/serverInfo -> $code"
+    keep_going: true
+
+  # An open forward proxy is reachable without credentials. Asking it for
+  # 127.0.0.1 keeps the request inside the proxy and still proves the ACL gap.
+  - name: proxy check
+    run: |-
+      curl -s -m 6 -x "http://{target}:3128" http://127.0.0.1/ -o /dev/null -w 'squid_proxy=%{http_code}\n' 2>/dev/null
+    keep_going: true
+
+  - name: web admin
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: web surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: appliance cves
+    tool: vuln_scan
+    args:
+      target: "{target}"
+      severity: "high,critical"
+      tags: "veeam,barracuda,exchange,squid,proxy,mail,backup"
+    keep_going: true

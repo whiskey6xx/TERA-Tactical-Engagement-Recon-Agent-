@@ -1,0 +1,44 @@
+# Anonymous Active Directory enumeration.
+#
+# The cheap version of "who is in this domain": null RPC, anonymous LDAP and a
+# domain password policy read. Many domains disable all three; a domain that
+# answers is a finding and a user list for a later, authorised credential check.
+# Sources: HackTricks SMB; Microsoft LDAP signing guidance; MITRE T1087.002.
+id: ad-enum-anonymous
+name: AD anonymous enumerate
+stage: identify
+applies_to: [windows, server]
+requires: [host:live]
+signature: [service:ldap, service:smb, service:kerberos, service:ldap_anon]
+noise: low
+blast: low
+timeout: 600
+success: [service:ldap_anon, share:smb]
+produces: [service:ldap_anon, share:smb, service:ldap]
+
+steps:
+  - name: anonymous ldap rootdse
+    tool: service_probe
+    args: {target: "{target}", port: 389}
+    keep_going: true
+
+  - name: smb domain and signing
+    tool: smb_enum
+    args: {target: "{target}", mode: quick}
+    keep_going: true
+
+  - name: null rpc directory
+    run: |
+      echo '[*] anonymous LDAP rootDSE'
+      timeout 30 nxc ldap {target} 2>/dev/null | head -5
+      echo '[*] null RPC (may be denied by policy)'
+      for q in enumdomusers enumdomgroups enumdomains getdompwinfo; do
+        echo "== $q"
+        rpcclient -U '' -N {target} -c "$q" 2>&1 | head -12
+      done
+    keep_going: true
+
+  - name: anonymous smb users
+    run: |
+      nxc smb {target} -u '' -p '' --users --groups --pass-pol 2>&1 | tail -25
+    keep_going: true

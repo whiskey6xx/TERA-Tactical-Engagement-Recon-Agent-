@@ -1,0 +1,46 @@
+# Enterprise switch identification (Cisco IOS/IOS-XE/NX-OS, ArubaOS-CX,
+# ProCurve, Junos EX, Extreme EXOS, Dell OS9/OS10, Netgear ProSAFE, Brocade ICX).
+#
+# The management plane is the only worthwhile foothold on switching hardware, and
+# sysDescr alone names the vendor, model and firmware - which is what CVE and
+# exploit lookup needs. Every step below is a read: no OID is written, no
+# configuration command is issued.
+# Sources: Cisco "Guide to Harden Cisco IOS Devices"
+#   https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html
+#   HackTricks SNMP enumeration; PTES network mapping.
+id: switch-identify-core
+name: Enterprise switch identify (SNMP + management ports)
+stage: identify
+applies_to: [network-device, embedded]
+requires: [host:live, "device:family=network"]
+signature: [service:snmp, port:161, port:22, port:23, port:830, port:8291]
+noise: low
+blast: low
+timeout: 600
+success: [device:model, device:vendor, snmp:community]
+produces: [device:model, device:vendor, snmp:community, service:ssh, service:telnet]
+
+steps:
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+
+  - name: system group and entity model
+    run: |-
+      for c in public private community; do
+        echo "== community $c"
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.3.6.1.2.1.1 2>/dev/null | head -12
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.3.6.1.2.1.47.1.1.1.1.13 2>/dev/null | head -6
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.3.6.1.2.1.47.1.1.1.1.10 2>/dev/null | head -6
+      done
+    keep_going: true
+
+  - name: management ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "22,23,80,443,830,8291,8728,4786"}
+    keep_going: true
+
+  - name: management banners and certificate
+    run: |-
+      nmap -sT -Pn -p22,23,80,443,830,8291,8728,4786 -T4 --script banner,http-title,ssl-cert {target} 2>/dev/null | tail -45
+    keep_going: true

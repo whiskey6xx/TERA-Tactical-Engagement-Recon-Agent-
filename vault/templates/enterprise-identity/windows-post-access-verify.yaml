@@ -1,0 +1,44 @@
+# Windows post-access verification, read-only.
+#
+# Purpose: turn "a credential worked" into "this is the privilege level and these
+# are the reachable paths". privesc_scan windows covers token privileges, local
+# admin membership, saved credentials and AlwaysInstallElevated; win_exec
+# confirms the execution channel. Every tool call uses the vault credential.
+# Sources: Microsoft access token privileges; HackTricks Windows privileges;
+# MITRE T1078.002.
+id: windows-post-access-verify
+name: Windows post-access verify
+stage: escalate
+applies_to: [windows]
+requires: [credential:verified]
+signature: [service:smb, service:winrm, credential:verified]
+noise: medium
+blast: medium
+timeout: 900
+success: [access:admin, privesc:path, exec:command]
+produces: [access:admin, privesc:path, exec:command]
+
+steps:
+  - name: privilege and admin membership
+    tool: privesc_scan
+    args: {target: "{target}", platform: "windows"}
+
+  - name: token privileges
+    tool: win_exec
+    args: {target: "{target}", command: "whoami /priv"}
+    keep_going: true
+
+  - name: local administrators
+    tool: win_exec
+    args: {target: "{target}", command: "net localgroup administrators"}
+    keep_going: true
+
+  - name: saved credentials
+    tool: win_exec
+    args: {target: "{target}", command: "cmdkey /list"}
+    keep_going: true
+
+  - name: installer policy
+    tool: win_exec
+    args: {target: "{target}", command: "reg query HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Installer /v AlwaysInstallElevated"}
+    keep_going: true

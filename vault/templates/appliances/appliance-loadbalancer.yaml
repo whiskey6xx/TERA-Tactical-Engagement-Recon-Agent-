@@ -1,0 +1,52 @@
+# Load balancer / ADC management surface: F5 BIG-IP and Citrix NetScaler ADC.
+#
+# Read-only: version endpoints, login-page GETs, tech fingerprint. These are
+# internet-facing control planes; no config push, no pool/member change, no
+# certificate replacement.
+# Ports: F5 443/8443 (TM UI) and 22; Citrix ADC 80/443/8443 (GUI) and 22.
+# Sources: F5 K10612010 (default admin reset), Citrix NetScaler docs, and the
+# F5/Citrix advisories listed in kb/appliances/load-balancer-vpn.md.
+id: appliance-loadbalancer
+name: Load balancer / ADC surface
+stage: identify
+applies_to: [web-appliance, network-device]
+requires: [host:live]
+signature: [port:9443, port:8443, web:title=BIG-IP, web:title=F5, web:title=NetScaler, web:title=Citrix, web:title=Citrix ADC]
+noise: low
+blast: low
+timeout: 900
+success: [device:model, web:ui, port:8443]
+produces: [device:model, device:vendor, web:ui, cve:candidate]
+
+steps:
+  - name: adc ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "22,80,443,8443,9443"}
+
+  # 401/403 on the management path is the expected unauthenticated answer and
+  # proves the product without touching it.
+  - name: management endpoints
+    run: |-
+      for p in /tmui/ /mgmt/tm/sys/version /nitro/v1/config/nsversion /nitro/v1/stat/ns; do
+        code=$(curl -sk -m 6 -o /dev/null -w '%{http_code}' "https://{target}$p" 2>/dev/null)
+        echo "$p -> $code"
+      done
+    keep_going: true
+
+  - name: web admin
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: web surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: adc cves
+    tool: vuln_scan
+    args:
+      target: "{target}"
+      severity: "high,critical"
+      tags: "f5,bigip,citrix,netscaler,adc"
+    keep_going: true

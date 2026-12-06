@@ -1,0 +1,55 @@
+# TR-069 / CWMP exposure on an ISP-supplied gateway.
+#
+# Port 7547 is the CPE WAN Management Protocol (CWMP) connection-request
+# endpoint. On a healthy ISP gateway it is firewalled from the LAN or requires
+# digest auth; on a misconfigured one it answers anyone who asks, and the ACS URL,
+# the CPE credentials and the parameter tree are all reachable. The EQCS/DSL
+# router botnets and the ngCERT CWMP advisory both use this surface.
+#
+# The template is read-only on purpose. CWMP can reboot, factory-reset and
+# re-provision a gateway through SetParameterValues/Reboot/Fault - those are
+# never sent. It records the auth challenge and the presence of the endpoint.
+#
+# Sources: ngCERT advisory on exposed CWMP/TR-069; TR-069 (CWMP) specification;
+# TP-Link Archer AX1500 TR-069 default-credential write-up (CAN-2026-2040327).
+id: consumer-router-tr069-cwmp
+name: ISP gateway TR-069 / CWMP exposure
+stage: identify
+applies_to: [web-appliance, network-device, embedded]
+requires: [host:live]
+signature: [tr069:exposed, port:7547, isp:gateway]
+noise: low
+blast: low
+timeout: 300
+success: [tr069:exposed]
+produces: [tr069:exposed, isp:gateway, device:vendor]
+
+steps:
+  - name: cwmp connection request port
+    tool: http_probe
+    args: {url: "http://{target}:7547/"}
+    keep_going: true
+
+  - name: auth challenge and endpoint shape
+    run: |
+      for p in / /tr069 /cwmp /ACS; do
+        echo "== $p"
+        timeout 8 curl -s -D- -o /dev/null "http://{target}:7547$p" 2>/dev/null | grep -Ei '^(HTTP|www-authenticate|server)' | head -4
+      done
+      echo "digest realm and 401 mean the endpoint is up; 200 with a body is the finding"
+    keep_going: true
+
+  - name: acs settings leaked by the ui
+    run: |
+      for p in "" status.cgi wan_status.cgi cgi-bin/luci; do
+        body=$(timeout 8 curl -sk "{url}$p" 2>/dev/null | head -c 30000)
+        [ -z "$body" ] && continue
+        hit=$(printf '%s' "$body" | grep -Eio 'cwmp|tr-069|tr069|acs url|connection request' | sort -u | head -4 | tr '\n' ',')
+        [ -n "$hit" ] && echo "$p $hit"
+      done
+    keep_going: true
+
+  - name: management service on the alternate port
+    tool: http_probe
+    args: {url: "http://{target}:9090/"}
+    keep_going: true

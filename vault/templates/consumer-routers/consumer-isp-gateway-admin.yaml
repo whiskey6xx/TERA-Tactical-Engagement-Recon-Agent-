@@ -1,0 +1,59 @@
+# ISP gateway admin surface and credential *policy*, before any login attempt.
+#
+# ISP gateways are the least forgiving devices on the LAN. Most ship with a
+# per-unit password printed on the sticker, not a shared default, and several
+# lock the admin UI after a handful of wrong passwords. Spending the three-attempt
+# budget before reading the policy is how a run locks a customer out of their own
+# gateway.
+#
+# This pass answers: which admin URL, is the form password-only or user+password,
+# and does the page itself describe the label/Device Access Code policy? That
+# tells the next template whether a default even exists. It never submits a login.
+#
+# Sources: Verizon Fios support (admin, password on the router label); Comcast
+# Xfinity admin-tool article (admin, sticker password); AT&T device support
+# (Device Access Code on the label); BT Hub help (password on the settings card);
+# Frontier/Spectrum support pages.
+id: consumer-isp-gateway-admin
+name: ISP gateway admin surface
+stage: identify
+applies_to: [web-appliance, network-device]
+requires: [web:ui]
+signature: [isp:gateway, tr069:exposed, port:7547, device:vendor=Verizon, device:vendor=Comcast, device:vendor=AT&T, device:vendor=Spectrum, device:vendor=Frontier, device:vendor=BT, device:vendor=Sky]
+noise: low
+blast: low
+timeout: 420
+success: [web:title, tr069:exposed, device:vendor]
+produces: [isp:gateway, web:login, device:vendor, tr069:exposed, web:title]
+
+steps:
+  - name: gateway ui
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: login form shape and policy text
+    run: |
+      body=$(timeout 10 curl -sk "{url}" 2>/dev/null | head -c 60000)
+      [ -z "$body" ] && body=$(timeout 10 curl -s "http://{target}/" 2>/dev/null | head -c 60000)
+      echo "== form fields"
+      printf '%s' "$body" | grep -Eio '<input[^>]*(name|id)="[^"]*"' | head -8
+      echo "== policy hints"
+      printf '%s' "$body" | grep -Eio 'device access code|network settings password|printed on[^<]{0,40}|password[^<]{0,20}label|sticker|settings card' | sort -u | head -6
+      echo "== vendor markers"
+      printf '%s' "$body" | grep -Eio 'verizon|fios|xfinity|comcast|at&t|att|spectrum|frontier|sky|bt|sagemcom|arris|actiontec|calix|nokia' | sort -u | head -6
+    keep_going: true
+
+  - name: cwmp presence
+    tool: http_probe
+    args: {url: "http://{target}:7547/"}
+    keep_going: true
+
+  - name: alternate gateway addresses
+    run: |
+      for u in "http://{target}:8080/" "https://{target}:8443/" "http://{target}:8000/"; do
+        code=$(timeout 6 curl -sk -o /dev/null -w '%{http_code}' "$u" 2>/dev/null)
+        echo "$u $code"
+      done
+      echo "the admin vhost is often on 8080/8443 behind the same management service"
+    keep_going: true

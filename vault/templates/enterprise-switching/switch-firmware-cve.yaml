@@ -1,0 +1,41 @@
+# Firmware identification and offline CVE research.
+#
+# A switch's firmware string is the whole CVE case: "Cisco IOS Software,
+# C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E" or "Junos: 21.4R3-S5.4"
+# pins the affected release list. Read it from sysDescr/ENTITY-MIB, then look up
+# the model offline (NVD/Exploit-DB) before touching the device again. Nothing
+# here sends an exploit or a configuration command: a crashed switch is an
+# outage, and network gear has no console-free recovery.
+# Sources: NVD (nvd.nist.gov); Cisco and Juniper security advisory pages;
+#   CISCO-ENTITY-MIB entPhysicalSoftwareRev 1.3.6.1.2.1.47.1.1.1.1.10.
+id: switch-firmware-cve
+name: Switch firmware fingerprint and CVE research
+stage: access
+applies_to: [network-device]
+requires: [host:live, "device:family=network"]
+signature: [device:model, snmp:community, device:vendor]
+noise: low
+blast: low
+timeout: 600
+success: [cve:candidate, device:model]
+produces: [device:model, device:firmware, cve:candidate]
+
+steps:
+  - name: firmware from snmp
+    run: |-
+      for c in public private; do
+        echo "== $c"
+        timeout 20 snmpget -v2c -c $c -t 3 -r 1 -On {target} 1.3.6.1.2.1.1.1.0 2>/dev/null
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 -On {target} 1.3.6.1.2.1.47.1.1.1.1.10 2>/dev/null | head -6
+      done
+    keep_going: true
+
+  - name: offline dossier
+    tool: research_device
+    args: {}
+    keep_going: true
+
+  - name: check-only vulnerability pass
+    tool: vuln_scan
+    args: {target: "{target}", tags: "default-login,exposure"}
+    keep_going: true

@@ -1,0 +1,58 @@
+# Mesh controller / mesh node surface.
+#
+# A mesh kit has two different attack surfaces and they are easy to confuse:
+#
+#   * the main node's local web UI (Deco: tplinkdeco.net, Orbi: orbilogin.com,
+#     AmpliFi: 192.168.124.1) - present on some families, absent on others;
+#   * the cloud/mobile-app control plane (Nest Wifi, eero, Starlink) - there is
+#     no local admin portal at all, so a login brute force is meaningless.
+#
+# This pass identifies which of the two applies before anything is attempted,
+# and records a satellite's backhaul state where it is advertised. The mesh
+# group key is an adjacency risk (Deco CVE-2026-15469), not a remote one: do not
+# try to join a mesh you do not own.
+#
+# Sources: TP-Link Deco FAQ 2641 (web management page); TP-Link advisory
+# CVE-2026-15469; Netgear Orbi support (orbilogin.com, admin/password default);
+# Google Nest / eero / Starlink help centres (app-only management).
+id: consumer-mesh-controller-surface
+name: Mesh controller and node surface
+stage: identify
+applies_to: [web-appliance, network-device, embedded]
+requires: [host:live]
+signature: [mesh:controller, mesh:node, device:model=Deco, device:model=Orbi, device:model=AmpliFi, device:model=Velop, device:model=Nest]
+noise: low
+blast: low
+timeout: 420
+success: [mesh:controller, mesh:node, device:model]
+produces: [mesh:controller, mesh:node, device:model, device:vendor, web:ui]
+
+steps:
+  - name: mdns and mesh advertisement
+    tool: mdns_discover
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: local ui
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: mesh tokens and controller paths
+    run: |
+      for scheme in http https; do
+        for p in / /login /cgi-bin/luci/ /orbi/ /mesh/ /api/v1/ /satellite /topology; do
+          body=$(timeout 6 curl -sk "$scheme://{target}$p" 2>/dev/null | head -c 12000)
+          [ -z "$body" ] && continue
+          hit=$(printf '%s' "$body" | grep -Eio 'deco|orbi|velop|amplifi|nest wifi|eero|mesh|satellite|backhaul|controller' | sort -u | head -4 | tr '\n' ',')
+          [ -z "$hit" ] && continue
+          echo "$scheme$p tokens=$hit"
+        done
+      done
+      echo "if this node is app-managed (Nest Wifi, eero, Starlink) record that and stop: there is no local credential to test"
+    keep_going: true
+
+  - name: ui bundle surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true

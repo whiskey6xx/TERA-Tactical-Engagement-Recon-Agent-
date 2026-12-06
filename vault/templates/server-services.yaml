@@ -1,0 +1,25 @@
+# Server data services.
+#
+# NFS, Redis, MongoDB, the Docker API and anonymous LDAP hand over data with no
+# credentials at all. This runs the protocol probes, then escalates whichever
+# one answered.
+id: server-services
+name: Server data services
+stage: identify
+applies_to: [server]
+signature: [service:nfs, service:docker, service:redis, service:ldap, service:mongo]
+requires: [host:live]
+noise: low
+blast: low
+timeout: 600
+success: [service:exposed]
+produces: [share:nfs, service:exposed, data:obtained]
+
+steps:
+  - name: protocol triage
+    tool: service_probe
+    args: {target: "{target}"}
+
+  - name: exposed panels
+    run: "for p in 8080 8443 9200 3000 9090; do timeout 4 curl -sk -o /dev/null -w \"$p=%{http_code} \" http://{target}:$p/ ; done"
+    keep_going: true

@@ -1,0 +1,64 @@
+# Cisco ASA / Firepower FTD / AnyConnect management-plane fingerprint.
+#
+# ASA: ASDM is served over HTTPS (443) at /admin/public/index.html; SSH is 22.
+# FTD: the management interface is HTTPS (443) and the FDM/FMC UI is at the
+# root. AnyConnect/WebVPN uses /+CSCOE+/logon.html at the VPN interface.
+#
+# Do not assume a default username. Cisco ASA has no shipped username; the
+# enable password is blank by default and ASDM has historically allowed a
+# blank username with the enable password. That is a documented deployment
+# state, not a universal credential pair. The credential path is a capped
+# web_crack in enterprise-firewall-web-access, and a manual operator decision
+# on whether the enable path applies.
+#
+# Source: Cisco ASA general operations CLI guide (enable authentication),
+# Cisco ASDM configuration guide, Cisco advisory cisco-sa-asaftd-path-JE3azWw43
+# (CVE-2020-3187), Cisco CVE-2018-0101 write-up. See
+# vault/kb/enterprise-firewalls/vendor-management-interfaces.md.
+id: cisco-asa-ftd-identify
+name: Cisco ASA and FTD identify
+stage: identify
+applies_to: [network-device, web-appliance]
+requires: [host:live, "device:vendor=Cisco"]
+signature: ["web:ui", "device:vendor", "service:https", "port:443", "web:login"]
+noise: low
+blast: low
+timeout: 720
+runbook: attack-network-gear
+success: [app:version, device:model, web:title, web:login, device:firmware]
+produces: [app:version, device:model, web:title, web:login, device:firmware]
+
+steps:
+  - name: management and vpn ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "22,443,8443,4443"}
+    keep_going: true
+
+  - name: https console
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: console surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  # ASDM, FDM and AnyConnect/WebVPN landing pages. GET only.
+  - name: asa and anyconnect paths
+    run: |-
+      for p in /admin/public/index.html /asa/public/index.html /+CSCOE+/logon.html /webvpn/; do
+        code=$(curl -sk -o /dev/null --max-time 6 -w '%{http_code}' "https://{target}$p" 2>/dev/null)
+        [ "$code" != "000" ] && echo "$p $code"
+      done
+    keep_going: true
+
+  - name: vendor research
+    tool: research_device
+    args: {subject: "Cisco ASA Firepower FTD AnyConnect"}
+    keep_going: true

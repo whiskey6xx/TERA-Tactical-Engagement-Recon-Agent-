@@ -1,0 +1,50 @@
+# Safe verification pass: prove what was found without changing the device.
+#
+# Everything before this template produced claims - a model, a community, an open
+# telnet port, a firmware version. This pass re-reads them cheaply and leaves the
+# device exactly as it was: uptime is sampled twice (a write or a reload resets
+# it), interface states are counted rather than changed, and SSH is queried for
+# its accepted authentication methods instead of being logged into.
+#
+# A community string names a *role*, not a permission: `private` is not proof of
+# write access. Never verify write access by writing - read the running config
+# (if exposed) and look for `snmp-server community ... RW`, or ask the operator.
+# Sources: Cisco hardening guide; RFC 3414; vendor SNMP configuration guides.
+id: switch-safe-verify
+name: Switch safe verification (read-only, no writes)
+stage: access
+applies_to: [network-device, embedded]
+requires: [host:live, "device:family=network"]
+signature: [snmp:community, device:model, web:ui]
+noise: low
+blast: low
+timeout: 600
+success: [device:model, snmp:community]
+produces: [device:model, service:ssh, web:ui]
+
+steps:
+  - name: identity and uptime baseline
+    run: |-
+      for c in public private; do
+        echo "== $c"
+        timeout 15 snmpget -v2c -c $c -t 3 -r 1 -On {target} 1.3.6.1.2.1.1.1.0 1.3.6.1.2.1.1.5.0 1.3.6.1.2.1.1.3.0 2>/dev/null
+      done
+    keep_going: true
+
+  - name: interface state tally
+    run: |-
+      for c in public private; do
+        echo "== $c oper status"
+        timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.3.6.1.2.1.2.2.1.8 2>/dev/null | awk '{print $NF}' | sort | uniq -c
+      done
+    keep_going: true
+
+  - name: ssh methods without logging in
+    run: |-
+      nmap -sT -Pn -p22,23 -T4 --script ssh-auth-methods,banner {target} 2>/dev/null | tail -20
+    keep_going: true
+
+  - name: management web tls
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true

@@ -1,0 +1,66 @@
+# IP camera / NVR identification and management surface.
+#
+# Read-only: RTSP OPTIONS/DESCRIBE (never SETUP or PLAY), ONVIF
+# GetDeviceInformation, HTTP GETs. Do not pull streams, record video, move a
+# PTZ, or change an encoder setting.
+# Ports: 554 RTSP (RFC 2326), ONVIF over 80/443/2020/8080, Hikvision SDK
+# 8000/8200, Dahua SDK 37777, Reolink 9000, Axis 80/443.
+# Sources: RFC 2326, ONVIF Core Specification, vendor security advisories in
+# kb/appliances/camera-nvr.md.
+id: appliance-camera-nvr
+name: Camera / NVR surface
+stage: identify
+applies_to: [camera, embedded]
+requires: [host:live]
+signature: [service:rtsp, service:onvif, port:554, port:37777, web:title=Hikvision, web:title=Dahua, web:title=Axis, web:title=Reolink, web:title=NVR]
+noise: low
+blast: low
+timeout: 900
+success: [device:model, device:vendor, web:ui, service:rtsp]
+produces: [device:model, device:vendor, device:serial, web:ui, cve:candidate]
+
+steps:
+  - name: camera ports
+    tool: net_scan
+    args:
+      target: "{target}"
+      depth: services
+      ports: "80,443,554,8000,8080,8443,8554,9000,37777"
+
+  # DESCRIBE returns the SDP session description and the Server header without
+  # starting a stream. Never follow with SETUP/PLAY on a live camera.
+  - name: rtsp options
+    run: |-
+      for method in OPTIONS DESCRIBE; do
+        echo "== $method"
+        curl -s -m 6 -X "$method" rtsp://{target}:554/ -D - -o /dev/null | head -12
+      done
+    keep_going: true
+
+  # GetDeviceInformation is unauthenticated on a large share of ONVIF firmware
+  # and returns manufacturer, model, firmware and serial.
+  - name: onvif device info
+    run: |-
+      curl -s -m 8 http://{target}/onvif/device_service \
+        -H 'Content-Type: application/soap+xml; charset=utf-8' \
+        -d '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body xmlns:tds="http://www.onvif.org/ver10/device/wsdl"><tds:GetDeviceInformation/></s:Body></s:Envelope>' \
+        2>/dev/null | head -c 3000
+    keep_going: true
+
+  - name: web admin
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: web surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: vendor cves
+    tool: vuln_scan
+    args:
+      target: "{target}"
+      severity: "high,critical"
+      tags: "camera,rtsp,onvif,hikvision,dahua,axis,reolink,nvr"
+    keep_going: true

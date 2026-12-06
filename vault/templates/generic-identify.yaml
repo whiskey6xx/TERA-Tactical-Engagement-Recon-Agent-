@@ -1,0 +1,41 @@
+# Fallback fingerprint plan for a target no class-specific template names.
+#
+# Real engagements start with discovery, not with an exploit: nmap service
+# fingerprinting (ports+versions), UPnP description fetch, HTTP surface, then
+# a not-too-noisy vulnerability pass. This is the "what is this box" pass.
+# Sources: HackTricks network services methodology; PTES intelligence-gathering.
+id: generic-identify
+name: Generic identify
+stage: identify
+applies_to: []
+requires: [host:live]
+signature: []
+noise: medium
+blast: low
+timeout: 600
+success: [web:ui, device:model, upnp:exposed, port:open]
+produces: [service:http, service:https, web:title, device:model]
+
+steps:
+  - name: service scan
+    tool: net_scan
+    args: {target: "{target}", depth: services}
+
+  - name: top ports and versions
+    run: "nmap -sT -Pn -T4 --top-ports 150 -sV {target}"
+    keep_going: true
+
+  - name: upnp description
+    tool: upnp_probe
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: http surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: vulnerability pass
+    tool: vuln_scan
+    args: {target: "{target}"}
+    keep_going: true

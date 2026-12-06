@@ -1,0 +1,60 @@
+# UPnP IGD exposure on a consumer router, read-only.
+#
+# A consumer IGD hands out its model, serial and WAN address over SSDP/SOAP with
+# no authentication. That is identity and, on several ISP builds, the admin
+# password (the label/serial policy). The same control surface is also the most
+# abused one on consumer gear: UPNProxy-style NAT injection and the Zyxel UPnP
+# SOAP command-injection family both start here.
+#
+# Hard boundary: this template reads. It does not AddPortMapping, DeletePortMapping,
+# SetConnectionType or invoke any WAN action - those change the gateway and are an
+# outage, not a finding.
+#
+# Sources: HackTricks SSDP/UPnP pages; Akamai UPNProxy paper; US-CERT/ngCERT TR-069
+# and CPE exposure advisories; Zyxel CVE-2025-13942 (UPnP SOAP injection).
+id: consumer-upnp-igd-surface
+name: Consumer router UPnP IGD surface
+stage: identify
+applies_to: [web-appliance, network-device, embedded]
+requires: [host:live]
+signature: [upnp:exposed, service:upnp, port:1900]
+noise: low
+blast: low
+timeout: 480
+success: [upnp:exposed, device:serial]
+produces: [upnp:exposed, device:model, device:serial, device:vendor, isp:gateway]
+
+steps:
+  - name: ssdp description and mappings
+    tool: upnp_probe
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: description xml at the usual ports
+    run: |
+      for u in "http://{target}:5000/rootDesc.xml" "http://{target}:49152/description.xml" "http://{target}:1900/rootDesc.xml"; do
+        body=$(timeout 8 curl -s "$u" 2>/dev/null | head -c 40000)
+        [ -z "$body" ] && continue
+        echo "== $u"
+        printf '%s' "$body" | grep -Eio '<(friendlyName|manufacturer|modelName|modelNumber|serialNumber)>[^<]*' | head -8
+        printf '%s' "$body" | grep -Eio 'WANIPConnection|WANPPPConnection|WANCommonInterfaceConfig' | sort -u | head -4
+      done
+    keep_going: true
+
+  - name: mdns cross-check
+    tool: mdns_discover
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: read-only wan status
+    run: |
+      for ctl in "http://{target}:5000/control/WANIPConn1" "http://{target}:5000/upnp/control/WANIPConn1"; do
+        out=$(curl -s -m 6 -X POST \
+          -H 'Content-Type: text/xml; charset="utf-8"' \
+          -H 'SOAPAction: "urn:schemas-upnp-org:service:WANIPConnection:1#GetExternalIPAddress"' \
+          --data '<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:GetExternalIPAddress xmlns:u="urn:schemas-upnp-org:service:WANIPConnection:1"/></s:Body></s:Envelope>' \
+          "$ctl" 2>/dev/null | tr -d '\n' | head -c 400)
+        [ -n "$out" ] && echo "$ctl -> $out"
+      done
+      echo "GetExternalIPAddress/GetStatusInfo/GetGenericPortMappingEntry only; never AddPortMapping"
+    keep_going: true

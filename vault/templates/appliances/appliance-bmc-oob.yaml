@@ -1,0 +1,65 @@
+# BMC / out-of-band management: Dell iDRAC, HPE iLO, Supermicro IPMI,
+# Lenovo XCC, and Redfish-compliant BMCs generally.
+#
+# Read-only: Redfish GETs, IPMI version/cipher discovery, HTTP GETs. Never send
+# a Redfish Reset/ForceRestart action, never power-cycle, never change a boot
+# device, never write an IPMI raw command that changes state.
+# Ports: 443/80 web, 623/udp IPMI, 5900/5901 KVM, 5988/5989 CIM, 22 SSH.
+# Sources: DMTF Redfish spec, Intel IPMI 2.0 spec, Dell/Lenovo/Supermicro
+# default-credential guides, HPE iLO advisory; see kb/appliances/bmc-hypervisor.md.
+id: appliance-bmc-oob
+name: BMC / out-of-band surface
+stage: identify
+applies_to: [server, web-appliance, network-device, embedded]
+requires: [host:live]
+signature: [port:623, port:5900, port:5988, port:5989, web:title=iDRAC, web:title=iLO, web:title=XClarity, web:title=Integrated Lights-Out, web:title=Integrated Dell Remote Access Controller]
+noise: low
+blast: low
+timeout: 900
+success: [device:model, device:vendor, web:ui, port:5900]
+produces: [device:model, device:vendor, web:ui, cve:candidate]
+
+steps:
+  - name: bmc ports
+    tool: net_scan
+    args:
+      target: "{target}"
+      depth: services
+      ports: "22,80,443,5900,5988,5989"
+
+  # The Redfish service root is unauthenticated by design and names vendor,
+  # product and firmware. It is the single best BMC fingerprint.
+  - name: redfish root
+    run: |-
+      for scheme in https http; do
+        code=$(curl -sk -m 6 -o /dev/null -w '%{http_code}' "$scheme://{target}/redfish/v1/")
+        echo "$scheme /redfish/v1/ -> $code"
+      done
+      curl -sk -m 6 "https://{target}/redfish/v1/" 2>/dev/null | head -c 2000
+    keep_going: true
+
+  # IPMI 2.0 RAKP leaks password hashes to anyone who can reach 623/udp
+  # (CVE-2013-4786). Version + cipher-zero discovery is read-only; do not crack
+  # the hash here.
+  - name: ipmi discovery
+    run: |-
+      nmap -sU -Pn -p623 --script ipmi-version,ipmi-cipher-zero {target} 2>/dev/null | tail -30
+    keep_going: true
+
+  - name: web admin
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: web surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: bmc cves
+    tool: vuln_scan
+    args:
+      target: "{target}"
+      severity: "high,critical"
+      tags: "ipmi,idrac,ilo,redfish,lenovo,supermicro,bmc"
+    keep_going: true

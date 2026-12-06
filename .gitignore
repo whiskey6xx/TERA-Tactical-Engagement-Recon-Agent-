@@ -1,0 +1,44 @@
+# Runtime and build artefacts
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets and local configuration
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Models and large binaries (never commit weights)
+*.gguf
+*.safetensors
+*.bin
+*.onnx
+models/
+*.AppImage
+
+# Engagement data: never publish a real vault
+vault/sessions/*
+!vault/sessions/.gitkeep
+vault/journal/*
+!vault/journal/.gitkeep
+vault/kb/research/
+vault/templates/_drafts/
+*.log
+logs/
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

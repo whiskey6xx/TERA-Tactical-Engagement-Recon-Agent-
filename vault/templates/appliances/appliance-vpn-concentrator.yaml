@@ -1,0 +1,53 @@
+# VPN concentrator / remote-access gateway surface: Palo Alto GlobalProtect,
+# Cisco AnyConnect (ASA/FTD), Ivanti/Pulse Connect Secure, Citrix Gateway.
+#
+# Read-only: portal/login-page GETs and product fingerprint. No login attempt
+# in this template (a VPN login failure can lock or alarm); the credential
+# template handles that with an explicit, capped attempt.
+# Ports: 443 for every product, GlobalProtect 4443, Pulse/Ivanti 443/10443.
+# Sources: Palo Alto CVE-2024-3400 advisory, Ivanti KB for CVE-2023-46805 /
+# CVE-2024-21887, Cisco ASA advisory; see kb/appliances/load-balancer-vpn.md.
+id: appliance-vpn-concentrator
+name: VPN concentrator surface
+stage: identify
+applies_to: [web-appliance, network-device]
+requires: [host:live]
+signature: [port:4443, port:10443, web:title=GlobalProtect, web:title=GlobalProtect Portal, web:title=AnyConnect, web:title=Pulse, web:title=Pulse Secure, web:title=Ivanti, web:title=Citrix Gateway]
+noise: low
+blast: low
+timeout: 900
+success: [device:model, web:ui, port:443]
+produces: [device:model, device:vendor, web:ui, cve:candidate]
+
+steps:
+  - name: vpn ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "80,443,4443,10443"}
+
+  # Each product has a distinctive portal path. A 200 or a redirect to the
+  # product's login page identifies it; none of these requests authenticate.
+  - name: portal endpoints
+    run: |-
+      for p in /global-protect/login.esp /+CSCOE+/logon.html /dana-na/auth/url_default/welcome.cgi /vpn/index.html /logon/LogonPoint/index.html; do
+        code=$(curl -sk -m 6 -o /dev/null -w '%{http_code}' "https://{target}$p" 2>/dev/null)
+        echo "$p -> $code"
+      done
+    keep_going: true
+
+  - name: web admin
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: web surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: vpn cves
+    tool: vuln_scan
+    args:
+      target: "{target}"
+      severity: "high,critical"
+      tags: "globalprotect,paloalto,anyconnect,cisco,pulse,ivanti,citrix,vpn"
+    keep_going: true

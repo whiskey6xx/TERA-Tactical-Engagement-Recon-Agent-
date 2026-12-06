@@ -1,0 +1,58 @@
+# Consumer / SOHO router fingerprint.
+#
+# One pass that answers "which family is this?" before any login is attempted.
+# The order is deliberate: HTTP headers and title are free, mDNS is free, the
+# vendor-token sweep only fetches pages that every router serves, and web_surface
+# is last because it reads JavaScript bundles.
+#
+# Applies to gateways, mesh nodes, ONTs and prosumer boxes. A device that answers
+# HTTP but names no vendor is left for the generic appliance templates - guessing
+# the vendor is how a run wastes its three login attempts on the wrong defaults.
+#
+# Sources: TP-Link / Netgear / ASUS support pages on default login (see the
+# consumer-router KB notes); OWASP WSTG fingerprinting.
+id: consumer-router-fingerprint
+name: Consumer router fingerprint
+stage: identify
+applies_to: [web-appliance, network-device, embedded, unknown]
+requires: [host:live]
+signature: [web:ui, upnp:exposed, port:1900]
+noise: low
+blast: low
+timeout: 420
+success: [device:model, device:serial, web:ui]
+produces: [device:vendor, device:model, device:serial, web:ui, web:login, upnp:exposed]
+
+steps:
+  - name: https surface and title
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: plain http surface
+    tool: http_probe
+    args: {url: "http://{target}/"}
+    keep_going: true
+
+  - name: mdns advertisement
+    tool: mdns_discover
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: vendor tokens in first pages
+    run: |
+      for scheme in http https; do
+        for p in / /login /login.html /login.cgi /index.html /index.asp; do
+          body=$(timeout 8 curl -sk "$scheme://{target}$p" 2>/dev/null | head -c 20000)
+          [ -z "$body" ] && continue
+          vendor=$(printf '%s' "$body" | grep -Eio 'tp-link|deco|omada|mercusys|netgear|orbi|nighthawk|asuswrt|asus|linksys|d-link|tenda|xiaomi|redmi|huawei|zte|belkin|amplifi|unifi|mikrotik|routeros|openwrt|dd-wrt|luci' | sort -u | head -3 | tr '\n' ',')
+          title=$(printf '%s' "$body" | sed -n 's:.*<title>[[:space:]]*\([^<]*\)</title>.*:\1:p' | head -1)
+          printf '%s%s vendor=%s title=%s\n' "$scheme" "$p" "$vendor" "$title"
+        done
+      done
+    keep_going: true
+
+  - name: javascript and api surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true

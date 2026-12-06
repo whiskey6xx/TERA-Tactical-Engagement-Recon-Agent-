@@ -1,0 +1,62 @@
+# Hypervisor management: VMware ESXi / vCenter, Proxmox VE, Hyper-V.
+#
+# Read-only: SOAP/WSDL version reads, the Proxmox version API, WinRM port
+# identification, HTTP GETs. No VM power operations, no snapshot, no datastore
+# change, no host configuration.
+# Ports: ESXi/vCenter 443, ESXi 902 (vSphere Client), CIM 5988/5989, Proxmox
+# 8006, Hyper-V WinRM 5985/5986, SSH 22.
+# Sources: VMware ESXiArgs Q&A (CVE-2021-21974), Proxmox VE API docs, Microsoft
+# WinRM docs; see kb/appliances/bmc-hypervisor.md.
+id: appliance-hypervisor
+name: Hypervisor management surface
+stage: identify
+applies_to: [server, web-appliance, linux]
+requires: [host:live]
+signature: [port:902, port:8006, port:5988, port:5989, web:title=VMware ESXi, web:title=Proxmox Virtual Environment, web:title=vSphere]
+noise: low
+blast: low
+timeout: 900
+success: [device:model, web:ui, port:902, port:8006]
+produces: [device:model, device:vendor, app:version, web:ui, cve:candidate]
+
+steps:
+  - name: hypervisor ports
+    tool: net_scan
+    args:
+      target: "{target}"
+      depth: services
+      ports: "22,80,443,902,5985,5986,5988,5989,8006,8443"
+
+  # The ESXi SOAP endpoint is unauthenticated and its WSDL names the product.
+  # vCenter serves the same path behind SSO.
+  - name: esxi sdk
+    run: |-
+      curl -sk -m 8 https://{target}/sdk/vimService.wsdl -o /dev/null -w 'sdk=%{http_code}\n' 2>/dev/null
+      curl -sk -m 8 https://{target}/sdk/ -o /dev/null -w 'sdk_root=%{http_code}\n' 2>/dev/null
+      curl -sk -m 8 https://{target}/ui/ -o /dev/null -w 'vsphere_ui=%{http_code}\n' 2>/dev/null
+    keep_going: true
+
+  # The Proxmox API version endpoint answers without authentication and names
+  # release, repo id and kernel.
+  - name: proxmox version
+    run: |-
+      curl -sk -m 8 https://{target}:8006/api2/json/version 2>/dev/null | head -c 1200
+    keep_going: true
+
+  - name: web admin
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: web surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: hypervisor cves
+    tool: vuln_scan
+    args:
+      target: "{target}"
+      severity: "high,critical"
+      tags: "vmware,esxi,vcenter,proxmox,hyperv,cim"
+    keep_going: true

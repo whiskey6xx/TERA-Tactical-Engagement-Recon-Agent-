@@ -1,0 +1,30 @@
+# SNMP across the network.
+#
+# One readable community string can dump the whole device configuration, and
+# SOHO gear frequently ships with `public` still enabled. The interface and
+# neighbour tables also map the network without a single packet of scanning.
+id: soho-snmp
+name: SOHO SNMP sweep
+stage: identify
+applies_to: [network-device, embedded, server, unknown]
+signature: [service:snmp]
+requires: [host:live]
+noise: low
+blast: low
+timeout: 600
+success: [snmp:community]
+produces: [snmp:community, device:model, device:vendor]
+
+steps:
+  - name: community strings
+    tool: snmp_probe
+    args: {target: "{target}"}
+
+  - name: walk what answered
+    run: "for c in public private community; do echo \"== $c\"; timeout 20 snmpwalk -v2c -c $c -t 3 -r 1 {target} 1.3.6.1.2.1.1 2>/dev/null | head -8; done"
+    keep_going: true
+
+  - name: interfaces and neighbours
+    tool: snmp_probe
+    args: {target: "{target}", depth: "neighbours"}
+    depends_on: snmp:community

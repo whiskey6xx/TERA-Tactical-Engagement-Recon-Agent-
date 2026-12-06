@@ -1,0 +1,60 @@
+# SonicWall SonicOS management-plane fingerprint (read-only).
+#
+# SonicOS 7 shows the firmware version and serial in the dashboard sidebar, but
+# that is post-login. Before login the useful signals are the SonicWall TLS
+# certificate, the SonicOS login page, SSH/HTTP banners, SNMP sysDescr, and the
+# SSL-VPN listener (NetExtender/Mobile Connect, commonly 4433/tcp).
+#
+# This template does not try a password. SonicWall admin lockout is real and
+# the credential path is enterprise-firewall-web-access (web_crack, max 3).
+#
+# Source: SonicWall "How to check the current SonicWall firewall firmware
+# version" and "How do I recover or reset the administrator password"; see
+# vault/kb/enterprise-firewalls/vendor-management-interfaces.md.
+id: sonicwall-sonicos-identify
+name: SonicWall SonicOS identify
+stage: identify
+applies_to: [network-device, web-appliance]
+requires: [host:live, "device:vendor=SonicWall"]
+signature: ["web:ui", "device:vendor", "service:https", "port:443", "web:login"]
+noise: low
+blast: low
+timeout: 720
+runbook: attack-firewalls-sonicwall-sonicos
+success: [app:version, device:model, web:title, web:login, device:firmware]
+produces: [app:version, device:model, web:title, web:login, device:firmware]
+
+steps:
+  - name: management and sslvpn ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "22,80,443,4433,8443,8080"}
+    keep_going: true
+
+  - name: https console
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: console surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  # SonicOS 6.5 and 7 use different paths. Both are safe to GET.
+  - name: sonicwall login paths
+    run: |-
+      for p in /sonicui/7/login/ /auth.html /cgi-bin/welcome /sonicui/; do
+        code=$(curl -sk -o /dev/null --max-time 6 -w '%{http_code}' "https://{target}$p" 2>/dev/null)
+        [ "$code" != "000" ] && echo "$p $code"
+      done
+    keep_going: true
+
+  - name: vendor research
+    tool: research_device
+    args: {subject: "SonicWall SonicOS"}
+    keep_going: true

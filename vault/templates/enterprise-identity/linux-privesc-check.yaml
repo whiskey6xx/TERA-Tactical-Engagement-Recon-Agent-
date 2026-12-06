@@ -1,0 +1,37 @@
+# Linux privilege-escalation check, read-only.
+#
+# Runs only after an SSH credential is held. privesc_scan reads sudo, SUID,
+# capabilities, groups, cron and the docker socket; the follow-up reads the SSH
+# configuration and key material as evidence. Nothing is uploaded or written.
+# Sources: HackTricks Linux privilege escalation; GTFOBins; MITRE T1548.
+id: linux-privesc-check
+name: Linux privesc check
+stage: escalate
+applies_to: [linux, server]
+requires: [service:ssh, credential:verified]
+signature: [service:ssh, credential:ssh, credential:verified]
+noise: low
+blast: medium
+timeout: 900
+success: [privesc:path, access:root, exec:command]
+produces: [privesc:path, access:root, exec:command]
+
+steps:
+  - name: local enumeration
+    tool: privesc_scan
+    args: {target: "{target}", platform: "linux"}
+
+  - name: sudo rights
+    tool: remote_exec
+    args: {host: "{target}", command: "sudo -n -l"}
+    keep_going: true
+
+  - name: ssh policy
+    tool: remote_exec
+    args: {host: "{target}", command: "grep -Ei 'permitrootlogin|passwordauthentication|pubkeyauthentication|allowusers' /etc/ssh/sshd_config"}
+    keep_going: true
+
+  - name: keys on the account
+    tool: remote_exec
+    args: {host: "{target}", command: "find /home -maxdepth 3 \\( -name authorized_keys -o -name id_rsa -o -name id_ed25519 \\) 2>/dev/null | head -20"}
+    keep_going: true

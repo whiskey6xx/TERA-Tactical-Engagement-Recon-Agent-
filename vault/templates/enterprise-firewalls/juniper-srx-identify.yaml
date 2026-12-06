@@ -1,0 +1,62 @@
+# Juniper SRX / Junos management-plane fingerprint (read-only).
+#
+# SRX management: J-Web over HTTPS (443), SSH (22), NETCONF over SSH (830).
+# A factory-default device has a root account with no password on the console;
+# that is a console/first-boot state, not an SSH exposure to assume. J-Web
+# versions are tied to Junos releases and have had several pre-auth J-Web
+# vulnerabilities, so the Junos version is the important fact.
+#
+# Read-only: port scan, HTTPS landing page, J-Web path checks, SNMP sysDescr.
+# No configuration commands, no commit, no NETCONF edit.
+#
+# Sources: Juniper SRX initial configuration (root has no password), Juniper
+# J-Web documentation, Juniper JSA75729 (CVE-2024-21591). See
+# vault/kb/enterprise-firewalls/vendor-management-interfaces.md.
+id: juniper-srx-identify
+name: Juniper SRX Junos identify
+stage: identify
+applies_to: [network-device, web-appliance]
+requires: [host:live, "device:vendor=Juniper"]
+signature: ["web:ui", "device:vendor", "service:https", "port:443", "web:login"]
+noise: low
+blast: low
+timeout: 720
+runbook: attack-network-gear
+success: [app:version, device:model, web:title, web:login, device:firmware]
+produces: [app:version, device:model, web:title, web:login, device:firmware]
+
+steps:
+  - name: management and netconf ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "22,80,443,830"}
+    keep_going: true
+
+  - name: https console
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: console surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  # J-Web has moved paths across Junos releases. GET only; a 200 or 302 is a
+  # fingerprint, not an authentication attempt.
+  - name: jweb paths
+    run: |-
+      for p in /jweb/ /jweb/login.html /jweb/pfe/ff/login.html /; do
+        code=$(curl -sk -o /dev/null --max-time 6 -w '%{http_code}' "https://{target}$p" 2>/dev/null)
+        [ "$code" != "000" ] && echo "$p $code"
+      done
+    keep_going: true
+
+  - name: vendor research
+    tool: research_device
+    args: {subject: "Juniper SRX Junos J-Web"}
+    keep_going: true

@@ -1,0 +1,42 @@
+# UPnP / SSDP audit (read-only).
+#
+# Discovery: SSDP M-SEARCH to 239.255.255.250:1900, then fetch the device
+# description XML, list services and control URLs. Assessment is limited to
+# read-only actions (GetExternalIPAddress, GetStatusInfo, GetGenericPortMapping
+# Entry) - AddPortMapping/DeletePortMapping change router state and stay behind
+# operator approval.
+# Source: HackTricks SSDP/UPnP spoofing page; UPnP Device Architecture spec;
+# Zyxel CVE-2025-13942 (UPnP SOAP command injection) and Trail of Bits router
+# UPnP chains show why exposed control URLs matter.
+id: upnp-audit
+name: UPnP audit
+stage: identify
+applies_to: [network-device, embedded, web-appliance]
+requires: [host:live]
+signature: [upnp:exposed, port:1900, service:upnp]
+noise: low
+blast: low
+timeout: 480
+success: [upnp:exposed, upnp:unauth_mapping]
+produces: [upnp:exposed, upnp:unauth_mapping, device:model]
+
+steps:
+  - name: upnp description
+    tool: upnp_probe
+    args: {target: "{target}"}
+
+  - name: ssdp discovery
+    run: |-
+      python3 -c "import socket,sys; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.settimeout(3); msg='M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n'.encode(); s.sendto(msg,('239.255.255.250',1900));\nimport select\nwhile select.select([s],[],[],3)[0]:
+        data,addr=s.recvfrom(4096); print(addr, data.decode(errors='replace')[:300])" 2>/dev/null | head -30
+    keep_going: true
+
+  - name: read-only soap checks
+    run: |-
+      curl -s -m 8 -X POST -H 'Content-Type: text/xml; charset="utf-8"' -H 'SOAPAction: "urn:schemas-upnp-org:service:WANIPConnection:1#GetExternalIPAddress"' --data '<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:GetExternalIPAddress xmlns:u="urn:schemas-upnp-org:service:WANIPConnection:1"/></s:Body></s:Envelope>' http://{target}:5000/control/ 2>&1 | head -20
+    keep_going: true
+
+  - name: upnp cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "upnp"}
+    keep_going: true

@@ -1,0 +1,57 @@
+# Wi-Fi and WPS information exposure, read-only.
+#
+# Consumer UIs leak wireless state in the strangest places: a status page that
+# prints the SSID and WPS pin without a session, a recovery page that echoes the
+# passphrase (Netgear CVE-2017-5521), or an unauthenticated "wizard" that shows
+# the stored credentials (ZTE CVE-2026-34472). WPS itself is a known PIN-brute-force
+# design weakness when it is enabled.
+#
+# This pass records *that* the leak exists and *which* fields leak. It does not
+# print the PSK and it never enables WPS, changes the radio or touches the
+# passphrase - the values are redacted in the output so they do not end up in a
+# session log or report by accident.
+#
+# Sources: Netgear CVE-2017-5521; ZTE CVE-2026-34472; US-CERT WPS PIN brute-force
+# advisory; vendor WPS documentation.
+id: consumer-router-wifi-wps-exposure
+name: Consumer router Wi-Fi and WPS exposure
+stage: identify
+applies_to: [web-appliance, network-device, embedded]
+requires: [web:ui]
+signature: [wifi:wps, wifi:config_leak, web:login]
+noise: low
+blast: low
+timeout: 420
+success: [wifi:config_leak, wifi:wps]
+produces: [wifi:ssid, wifi:wps, wifi:config_leak]
+
+steps:
+  - name: ui landing page
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: wireless status pages
+    run: |
+      for p in wireless.cgi cgi-bin/wireless.cgi wlstatus.cgi wps.cgi status.cgi wizard.cgi setup.cgi; do
+        body=$(timeout 8 curl -sk "{url}$p" 2>/dev/null | head -c 40000)
+        [ -z "$body" ] && continue
+        keys=$(printf '%s' "$body" | grep -Eio 'ssid|wps[^<"]{0,18}|wpa[0-9]?|psk|passphrase|pin[^<"]{0,12}' | sort -u | head -8 | tr '\n' ',')
+        [ -z "$keys" ] && continue
+        echo "$p keys=$keys"
+        printf '%s' "$body" | grep -Eio '(psk|passphrase|wpa[0-9]?)[=: ]+[^ ,;<"]{4,64}' | sed -E 's/(psk|passphrase|wpa[0-9]?)[=: ]+.*/\1=<redacted>/I' | head -3
+      done
+    keep_going: true
+
+  - name: wps state via upnp
+    tool: upnp_probe
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: unauth wizard and recovery pages
+    run: |
+      for p in passwordrecovered.cgi recover.cgi wizard.html setup_wizard.html cgi-bin/wizard.cgi; do
+        code=$(timeout 8 curl -sk -o /dev/null -w '%{http_code}' "{url}$p" 2>/dev/null)
+        echo "$p $code"
+      done
+    keep_going: true

@@ -1,0 +1,63 @@
+# Palo Alto PAN-OS / GlobalProtect management-plane fingerprint (read-only).
+#
+# PAN-OS separates the management web interface (443/8443) from the
+# GlobalProtect portal/gateway (often 443, sometimes another interface). The
+# portal path /global-protect/login.esp is a strong, harmless fingerprint.
+# Model, serial and software version are reliable from Dashboard > General
+# Information or `show system info` after login; before login use the TLS
+# certificate, login page and SNMP sysDescr.
+#
+# No credential attempt here. Use enterprise-firewall-web-access with a
+# 3-attempt cap, and stop on lockout.
+#
+# Sources: PAN-OS CLI quick start (default admin/admin in standard mode,
+# admin/paloalto in FIPS/CC), "View Settings and Statistics", and the PAN-OS
+# security advisories for CVE-2024-3400, CVE-2024-0012, CVE-2025-0108. See
+# vault/kb/enterprise-firewalls/vendor-management-interfaces.md.
+id: palo-alto-panos-identify
+name: Palo Alto PAN-OS identify
+stage: identify
+applies_to: [network-device, web-appliance]
+requires: [host:live, "device:vendor=Palo Alto"]
+signature: ["web:ui", "device:vendor", "service:https", "port:443", "web:login"]
+noise: low
+blast: low
+timeout: 720
+runbook: attack-firewalls-palo-alto-panos
+success: [app:version, device:model, web:title, web:login, device:firmware]
+produces: [app:version, device:model, web:title, web:login, device:firmware]
+
+steps:
+  - name: management and globalprotect ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "22,443,4443,8443,8080"}
+    keep_going: true
+
+  - name: https console
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: console surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  # GlobalProtect portals/gateways and the management UI. GET only.
+  - name: globalprotect paths
+    run: |-
+      for p in /global-protect/login.esp /global-protect/portal/css/login.css /php/login.php /; do
+        code=$(curl -sk -o /dev/null --max-time 6 -w '%{http_code}' "https://{target}$p" 2>/dev/null)
+        [ "$code" != "000" ] && echo "$p $code"
+      done
+    keep_going: true
+
+  - name: vendor research
+    tool: research_device
+    args: {subject: "Palo Alto PAN-OS GlobalProtect"}
+    keep_going: true

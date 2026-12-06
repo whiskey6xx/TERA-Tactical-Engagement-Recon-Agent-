@@ -1,0 +1,28 @@
+# The whole network, at once.
+#
+# Multi-phase discovery is the proven SOHO method: an ARP-style sweep first,
+# then service detection on what answered, then classification. The container
+# has no CAP_NET_RAW, so the sweep is TCP-connect rather than raw ARP - slower
+# and it misses hosts with no open ports, but it never touches the wire in a
+# way that trips an IDS.
+id: soho-network-sweep
+name: SOHO network sweep
+stage: identify
+applies_to: []
+signature: [host:live]
+requires: []
+noise: low
+blast: low
+timeout: 900
+success: [host:live]
+produces: [host:live, port:open, service:exposed]
+
+steps:
+  - name: live hosts and open ports
+    run: "timeout 300 nmap -sT -Pn --top-ports 50 --open -T2 {net} -oG - 2>/dev/null | grep -E 'Ports:|Status:' | head -60"
+
+  - name: service versions on responders
+    run: "timeout 300 nmap -sT -Pn -sV --version-light --top-ports 30 --open -T2 {net} 2>/dev/null | grep -E 'Nmap scan|open' | head -80"
+
+  - name: what is on this network
+    run: "timeout 120 nmap -sT -Pn -p 22,53,80,139,445,443,515,631,1900,3000,3389,5000,8000,8080,8443,9100 -T2 {net} 2>/dev/null | grep -E 'open|Nmap scan' | head -60"

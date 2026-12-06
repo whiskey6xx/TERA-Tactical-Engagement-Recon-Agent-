@@ -1,0 +1,31 @@
+# TLS / certificate audit.
+#
+# Cheap, high-signal: expired/self-signed certs, internal hostnames in SANs,
+# weak protocol versions and ciphers. A good certificate leak is often the first
+# internal hostname an engagement learns.
+# Source: OWASP TLS cheat sheet; nmap ssl-enum-ciphers.
+id: tls-audit
+name: TLS audit
+stage: identify
+applies_to: [web-appliance, server, linux, windows, macos, network-device]
+requires: [host:live]
+signature: [service:https, port:443, tls:selfsigned]
+noise: low
+blast: low
+timeout: 480
+success: [tls:selfsigned]
+produces: [tls:selfsigned]
+
+steps:
+  - name: ciphers
+    run: "nmap -sT -Pn -p443 -T4 --script ssl-enum-ciphers {target} 2>/dev/null | tail -40"
+    keep_going: true
+
+  - name: certificate
+    run: "echo | openssl s_client -connect {target}:443 -servername {target} 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName 2>/dev/null | head -30"
+    keep_going: true
+
+  - name: tls cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "ssl,tls"}
+    keep_going: true

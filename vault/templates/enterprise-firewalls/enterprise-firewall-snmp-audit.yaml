@@ -1,0 +1,49 @@
+# SNMP exposure audit on a firewall / UTM (read-only walks only).
+#
+# A readable SNMP community on a firewall is an access-path finding: sysDescr,
+# sysName, sysLocation, interfaces, LLDP neighbours and VLAN names often map
+# the whole security edge. This template walks only; it never sets an OID.
+#
+# SNMP write access is NOT exercised. A writable community is reported from
+# the read test and left alone: an SNMP write can change an interface, a route
+# or a VLAN and take the site offline.
+#
+# The community is not a template placeholder, so each depth re-tries the
+# common list and stops at the first readable string. That is slower than one
+# targeted walk but avoids baking a community value into a generic template.
+#
+# Source: vendor SNMP/MIB documentation and the read-only SNMP guidance in
+# vault/kb/enterprise-firewalls/safe-checks-and-decision-tree.md.
+id: enterprise-firewall-snmp-audit
+name: Enterprise firewall SNMP audit
+stage: access
+applies_to: [network-device, web-appliance]
+requires: [snmp:community]
+signature: ["snmp:community=public", "snmp:community=private", "snmp:community"]
+noise: medium
+blast: low
+timeout: 900
+runbook: attack-network-gear
+success: [device:model, device:vendor, snmp:community]
+produces: [device:model, device:vendor, snmp:community, device:firmware]
+
+steps:
+  - name: sysdescr identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  - name: interface table
+    tool: snmp_probe
+    args: {target: "{target}", depth: interfaces}
+    keep_going: true
+
+  - name: lldp neighbours
+    tool: snmp_probe
+    args: {target: "{target}", depth: neighbours}
+    keep_going: true
+
+  - name: vlan names
+    tool: snmp_probe
+    args: {target: "{target}", depth: vlan}
+    keep_going: true

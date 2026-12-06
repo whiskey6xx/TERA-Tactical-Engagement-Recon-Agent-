@@ -1,0 +1,41 @@
+# Printer identification.
+#
+# Printers speak three protocols worth reading: IPP (631, HTTP-based), raw
+# printing/PJL (9100), and LPD (515). PJL `@PJL INFO ID/STATUS` is unauthenticated
+# on most devices and returns model and state; the web admin at 631 reveals
+# settings. Read-only - no test pages, no jobs.
+# Source: HackTricks IPP/raw printing; PJL command reference.
+id: printer-identify
+name: Printer identify
+stage: identify
+applies_to: [printer, embedded]
+requires: [host:live]
+signature: [service:ipp, port:631, port:9100, service:printer]
+noise: low
+blast: low
+timeout: 600
+success: [device:model, device:vendor, web:ui, service:ipp]
+produces: [device:model, device:vendor, web:title, service:ipp]
+
+steps:
+  - name: service scan
+    tool: net_scan
+    args: {target: "{target}", depth: services}
+
+  - name: printer ports
+    run: "nmap -sT -Pn -p515,631,9100,161 -T4 --script http-title,banner {target}"
+    keep_going: true
+
+  - name: pjl identity
+    run: "printf '@PJL INFO ID\r\n@PJL INFO STATUS\r\n\f' | nc -w 4 {target} 9100 2>/dev/null | head -20"
+    keep_going: true
+
+  - name: web admin
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: printer cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "printer,ipp,hp,brother,canon,epson"}
+    keep_going: true

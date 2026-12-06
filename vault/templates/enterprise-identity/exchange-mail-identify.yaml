@@ -1,0 +1,49 @@
+# Exchange and mail surface identification.
+#
+# Mail is an identity system: SMTP banners name the product, OWA/ECP/Autodiscover
+# decide the authentication surface, and IMAP/POP exposure widens credential
+# attack surface. All checks are pre-auth and read-only.
+# Sources: Microsoft Exchange Server documentation; Microsoft Exchange
+# autodiscover/OWA docs; SMTP RFC 5321.
+id: exchange-mail-identify
+name: Exchange and mail identify
+stage: identify
+applies_to: [windows, server]
+requires: [host:live]
+signature: [service:smtp, port:25, port:443, port:587, port:993, port:995]
+noise: low
+blast: low
+timeout: 600
+success: [service:smtp, service:imaps, service:pop3s, web:ui]
+produces: [service:smtp, service:imaps, service:pop3s, web:ui]
+
+steps:
+  - name: mail ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "25,110,143,443,465,587,993,995"}
+    keep_going: true
+
+  - name: mail banners
+    run: |
+      timeout 60 nmap -sT -Pn -p25,110,143,465,587,993,995 -sV --version-light \
+        --script smtp-commands,ssl-cert -T4 {target} 2>/dev/null \
+        | grep -Ei 'open|smtp|imap|pop3|Subject:|issuer:|250-' | head -30
+    keep_going: true
+
+  - name: owa
+    tool: http_probe
+    args: {url: "{url}owa/"}
+    keep_going: true
+
+  - name: ecp
+    tool: http_probe
+    args: {url: "{url}ecp/"}
+    keep_going: true
+
+  - name: autodiscover
+    run: |
+      timeout 10 curl -sk -o /dev/null -w 'autodiscover=%{http_code}\n' \
+        -X POST -H 'Content-Type: text/xml' \
+        --data '<?xml version="1.0"?><Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/requestschema/2006"><Request/></Autodiscover>' \
+        {url}autodiscover/autodiscover.xml 2>/dev/null
+    keep_going: true

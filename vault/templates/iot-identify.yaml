@@ -1,0 +1,40 @@
+# IoT / embedded device identification.
+#
+# The tell-tale surface: UPnP description, a minimal web UI, telnet (23) or
+# vendor debug ports, MQTT (1883). Read the UPnP description and HTTP title;
+# check for unauthenticated endpoints; look for known device CVEs.
+# Source: HackTricks UPnP/IoT; OWASP IoT guidance.
+id: iot-identify
+name: IoT identify
+stage: identify
+applies_to: [iot, embedded]
+requires: [host:live]
+signature: [upnp:exposed, web:ui, service:telnet]
+noise: low
+blast: low
+timeout: 600
+success: [upnp:exposed, web:ui, device:model]
+produces: [upnp:exposed, web:ui, device:model, service:telnet]
+
+steps:
+  - name: upnp description
+    tool: upnp_probe
+    args: {target: "{target}"}
+
+  - name: service scan
+    tool: net_scan
+    args: {target: "{target}", depth: services}
+
+  - name: iot ports
+    run: "nmap -sT -Pn -p23,80,443,1883,5000,8080,8883,9999 -T4 --script http-title,banner {target}"
+    keep_going: true
+
+  - name: web surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: iot cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "iot,embedded,mqtt"}
+    keep_going: true

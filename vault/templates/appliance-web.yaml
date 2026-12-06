@@ -1,0 +1,36 @@
+# Appliance web surface: identify the box, then work the web UI.
+#
+# Runs against routers, cameras, NAS boxes and printers - anything that answers
+# HTTP and was not identified as Windows or a Linux server. The UPnP probe is
+# first because it hands back the model and the serial, and on consumer gear the
+# serial is often the admin password.
+id: appliance-web
+name: Appliance web surface
+stage: identify
+applies_to: [web-appliance, network-device, embedded]
+signature: [web:ui, device:model, upnp:exposed]
+requires: [web:ui]
+noise: medium
+blast: low
+timeout: 900
+success: [device:serial, path:hidden]
+produces: [device:model, device:serial, path:hidden, web:soft404]
+
+steps:
+  - name: upnp identity
+    tool: upnp_probe
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: web fingerprint
+    tool: web_scan
+    args: {target: "{url}"}
+
+  - name: hidden paths
+    tool: content_discovery
+    args: {target: "{url}", wordlist: "api"}
+    keep_going: true
+
+  - name: tls certificate
+    run: "timeout 20 openssl s_client -connect {target}:443 -servername {target} </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates"
+    keep_going: true

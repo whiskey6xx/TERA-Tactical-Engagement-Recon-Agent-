@@ -1,0 +1,39 @@
+# Clients on a phone hotspot.
+#
+# The hotspot gateway is not the prize - the other devices sharing it are the
+# engagement. Discovery runs as one background automation script (connect scan
+# across the /28, neighbour table, mDNS browse) so a slow scan never blocks the
+# run: the script is written to vault/scripts/<task>/, started in the container,
+# and its log is read back when it finishes.
+# Source: HackTricks mDNS/Bonjour and host discovery; Apple hotspot behaviour.
+id: mobile-hotspot-clients
+name: Hotspot client discovery
+stage: identify
+applies_to: [mobile-hotspot, phone]
+requires: [net:hotspot]
+signature: [net:mobile]
+noise: low
+blast: low
+timeout: 420
+success: [host:live]
+produces: [host:live]
+
+steps:
+  - name: sweep the hotspot
+    tool: net_scan
+    args: {target: "{net}", depth: discover}
+
+  - name: client discovery automation
+    background: true
+    run: |
+      echo "== connect scan across the hotspot"
+      nmap -sT -Pn -T4 -p22,80,443,445,548,554,5900,62078,7000,8080,9100 {net} 2>/dev/null | tail -60
+      echo "== neighbour table"
+      ip neigh show 2>/dev/null | head -40
+      arp -an 2>/dev/null | head -40
+      echo "== mdns services"
+      for svc in _services._dns-sd._udp.local _airplay._tcp.local _raop._tcp.local _ipp._tcp.local _ssh._tcp.local; do
+        echo "-- $svc"
+        dig @224.0.0.251 -p 5353 "$svc" PTR +short +time=2 +tries=1 2>/dev/null | head -8
+      done
+      echo "== done"

@@ -1,0 +1,31 @@
+name: Feature or device class
+description: Propose a capability, template, runbook or platform target.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: For a device class, name the vendor/family, the facts it emits, and read-only checks.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety and legality
+      description: Blast radius, lockout risk, and why this stays within authorized testing.
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - label: This does not add persistence, evasion, destructive actions or mass exploitation.
+          required: true

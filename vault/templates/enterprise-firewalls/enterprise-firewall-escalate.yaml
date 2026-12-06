@@ -1,0 +1,65 @@
+# Post-access verification / escalation checks for an enterprise firewall.
+#
+# Runs only after an administrative path has been established (or at least a
+# verified web credential). Everything here is read-only against the target:
+# a tightly scoped nuclei CVE check, an NVD lookup for the model, an offline
+# Exploit-DB search, a public research dossier, and conditional checks for SMB
+# or LDAP that were actually seen open.
+#
+# No exploit is run. exploit_run is deliberately absent: on a firewall it can
+# crash the data plane or the management plane, and that is a site outage, not
+# a finding. A CVE match here is a candidate for the report and for a
+# vendor-advisory check, not authorisation to exploit.
+#
+# The smb_enum and service_probe steps are conditional on the service fact, so
+# a normal firewall (no 445/139, no 389) does not pay for them.
+id: enterprise-firewall-escalate
+name: Enterprise firewall verify and escalate
+stage: escalate
+applies_to: [network-device, web-appliance]
+requires: [web:ui]
+signature: ["access:admin", "credential:web", "credential:verified", "snmp:community"]
+noise: medium
+blast: medium
+timeout: 900
+runbook: attack-network-gear
+success: [cve:candidate, app:version, device:firmware, device:model]
+produces: [cve:candidate, app:version, device:firmware]
+
+steps:
+  - name: scoped cve check
+    tool: vuln_scan
+    args: {target: "{url}", severity: "high,critical", tags: "cve"}
+    keep_going: true
+
+  - name: model cve lookup
+    tool: cve_lookup
+    args: {product: "{model}"}
+    keep_going: true
+
+  - name: local exploit mirror
+    tool: exploit_search
+    args: {query: "{model}"}
+    keep_going: true
+
+  - name: public dossier
+    tool: research_device
+    args: {subject: "{model}"}
+    keep_going: true
+
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  - name: smb surface if present
+    tool: smb_enum
+    args: {target: "{target}", mode: quick}
+    depends_on: service:smb
+    keep_going: true
+
+  - name: anonymous ldap rootdse if present
+    tool: service_probe
+    args: {target: "{target}", port: 389}
+    depends_on: service:ldap
+    keep_going: true

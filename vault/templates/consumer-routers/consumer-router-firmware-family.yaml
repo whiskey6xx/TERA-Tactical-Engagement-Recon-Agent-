@@ -1,0 +1,61 @@
+# Alternative firmware and prosumer families: RouterOS, OpenWrt/LuCI, DD-WRT,
+# AmpliFi/UniFi.
+#
+# These are not cracked by vendor defaults so much as by exact version: RouterOS
+# through 6.42 leaks its credential store through Winbox (CVE-2018-14847), and an
+# unset OpenWrt root password is a documented install state, not a bug. The point
+# of this pass is to name the firmware family and version so cve_lookup and
+# exploit_search can be precise.
+#
+# Read-only: headers, login page, version banner. No firmware upload, no reset,
+# no config import.
+#
+# Sources: MikroTik manual (default configuration passwords); OpenWrt starter
+# FAQ (root, no initial password); CVE-2018-14847 advisories; DD-WRT wiki;
+# Ubiquiti/AmpliFi documentation.
+id: consumer-router-firmware-family
+name: Consumer router firmware family
+stage: identify
+applies_to: [web-appliance, network-device, embedded]
+requires: [web:ui]
+signature: [web:luci, device:family, device:firmware]
+noise: medium
+blast: low
+timeout: 480
+success: [web:luci, device:family, device:firmware]
+produces: [device:family, device:firmware, web:luci, device:model, web:title]
+
+steps:
+  - name: luci login page
+    tool: http_probe
+    args: {url: "{url}cgi-bin/luci"}
+    keep_going: true
+
+  - name: server header and version strings
+    run: |
+      for scheme in http https; do
+        echo "== $scheme headers"
+        timeout 8 curl -skI "$scheme://{target}/" 2>/dev/null | grep -Ei '^(server|x-powered-by|x-frame-options|www-authenticate)' | head -6
+        body=$(timeout 8 curl -sk "$scheme://{target}/" 2>/dev/null | head -c 30000)
+        printf '%s' "$body" | grep -Eio 'openwrt|luci|dd-wrt|routeros|mikrotik|amplifi|unifi|firmware[^<"]{0,24}|version[^<"]{0,20}' | sort -u | head -10
+      done
+    keep_going: true
+
+  - name: web fingerprint and low-hanging issues
+    tool: web_scan
+    args: {target: "{url}"}
+    keep_going: true
+
+  - name: routeros webfig and service ports
+    run: |
+      for u in "http://{target}/webfig/" "https://{target}/webfig/"; do
+        code=$(timeout 6 curl -sk -o /dev/null -w '%{http_code}' "$u" 2>/dev/null)
+        echo "$u $code"
+      done
+      for port in 8291 8728 8729; do
+        if timeout 4 bash -c "echo > /dev/tcp/{target}/$port" 2>/dev/null; then
+          echo "port $port open"
+        fi
+      done
+      echo "8291 winbox / 8728-8729 api; version from /webfig or the login banner, then cve_lookup CVE-2018-14847 for RouterOS through 6.42"
+    keep_going: true

@@ -1,0 +1,41 @@
+# Enterprise identity surface: which doors exist before anyone logs in.
+#
+# Ordered cheapest-first: one service scan for the identity ports, then the SMB
+# negotiate (domain name, dialect, signing) and the LDAP rootDSE. Everything is
+# pre-auth; no credential is tested here.
+# Sources: Microsoft SMB signing overview; HackTricks SMB/LDAP; RFC 4511.
+id: identity-surface-identify
+name: Identity surface identify
+stage: identify
+applies_to: [windows, server, linux]
+requires: [host:live]
+signature: [service:smb, service:ldap, service:kerberos, service:rdp, service:winrm, port:445, port:88, port:389]
+noise: low
+blast: low
+timeout: 600
+success: [service:kerberos, service:ldap, service:smb, service:rdp, service:winrm]
+produces: [service:kerberos, service:ldap, service:smb, service:rdp, service:winrm]
+
+steps:
+  - name: identity ports and versions
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "53,88,135,139,389,445,464,636,3268,3269,3389,5985,5986"}
+    keep_going: true
+
+  - name: smb dialect domain and signing
+    tool: smb_enum
+    args: {target: "{target}", mode: quick}
+    keep_going: true
+
+  - name: anonymous ldap rootdse
+    tool: service_probe
+    args: {target: "{target}", port: 389}
+    keep_going: true
+
+  - name: identity banners
+    run: |
+      timeout 40 nmap -sT -Pn -p88,389,445,3389,5985 \
+        --script smb-os-discovery,ldap-rootdse,rdp-ntlm-info -T4 {target} 2>/dev/null \
+        | grep -Ei 'open|Domain|NetBIOS|signing|dnsHostName|defaultNamingContext|OS:' \
+        | head -25
+    keep_going: true

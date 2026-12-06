@@ -1,0 +1,55 @@
+# Anonymous / exposed appliance services.
+#
+# The appliance classes in this library are chosen because they leak identity
+# and sometimes data without any credential: UPnP description documents, mDNS
+# advertisements, SNMP v2c communities, NFS export tables, Docker API, Redis,
+# anonymous LDAP, Elasticsearch. Every check is read-only.
+# Sources: UPnP Device Architecture, RFC 6762 (mDNS), RFC 3411 (SNMP), and the
+# service notes in kb/appliances/.
+id: appliance-anon-services
+name: Anonymous appliance services
+stage: identify
+applies_to: [server, nas, embedded, web-appliance, printer, camera]
+requires: [host:live]
+signature: [upnp:exposed, service:advertised, service:nfs, share:nfs, service:docker, service:redis, service:ldap, service:snmp]
+noise: medium
+blast: low
+timeout: 900
+success: [upnp:unauth_mapping, service:exposed, snmp:community, share:nfs]
+produces: [upnp:exposed, service:exposed, snmp:community, share:nfs]
+
+steps:
+  # SSDP + the device description name the model, firmware and serial, and say
+  # whether the IGD control API accepts AddPortMapping without auth. It reports
+  # that fact; it never calls AddPortMapping.
+  - name: upnp description
+    tool: upnp_probe
+    args: {target: "{target}"}
+    keep_going: true
+
+  # A NAS or printer advertises _smb._tcp / _ipp._tcp / _nfs._tcp and its
+  # service instance name, which is often the hostname and model.
+  - name: mdns advertisements
+    tool: mdns_discover
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: snmp community
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  # One sweepless call: NFS exports, Redis INFO, MongoDB isMaster, Docker
+  # /version, anonymous LDAP rootDSE, Elasticsearch root. The tool caps itself.
+  - name: data services
+    tool: service_probe
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: exposure checks
+    tool: vuln_scan
+    args:
+      target: "{target}"
+      severity: "medium,high,critical"
+      tags: "exposure,misconfig,unauth,default-login"
+    keep_going: true

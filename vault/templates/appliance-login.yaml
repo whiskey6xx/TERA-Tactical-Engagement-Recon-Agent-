@@ -1,0 +1,25 @@
+# Credential attack against an appliance login.
+#
+# Ordered cheapest-first: the device's own serial, then the vendor defaults,
+# then a short list. web_crack stops at three attempts because appliance logins
+# lock out, and a lockout ends the engagement.
+id: appliance-login
+name: Appliance login
+stage: access
+applies_to: [web-appliance, network-device, embedded]
+signature: [web:ui, device:model]
+requires: [web:ui]
+noise: medium
+blast: high
+timeout: 600
+success: [credential:web]
+produces: [credential:web, access:admin]
+
+steps:
+  - name: serial and vendor defaults
+    tool: web_crack
+    args: {target: "{url}", max_attempts: 3}
+
+  - name: login endpoint behaviour
+    run: "timeout 20 curl -sk -o /dev/null -w 'code=%{http_code} redirect=%{redirect_url} len=%{size_download}' {url}"
+    keep_going: true

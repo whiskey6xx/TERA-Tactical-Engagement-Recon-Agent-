@@ -1,0 +1,59 @@
+# Container and CI control planes: Docker API, Kubernetes, Jenkins, GitLab.
+#
+# These are not "web apps". An unauthenticated Docker API is root on the host; an
+# anonymous kubelet or API server can expose every pod; a Jenkins script console
+# is command execution. Verify with GET-only requests and record before using.
+# Sources: Docker protect-the-daemon-socket; Kubernetes controlling access and
+# kubelet authn/authz; Jenkins security docs; GitLab CI docs.
+id: container-ci-identify
+name: Container and CI identify
+stage: identify
+applies_to: [server, linux]
+requires: [host:live]
+signature: [service:docker, port:2375, port:2376, port:6443, port:10250, port:8080, service:http, service:https]
+noise: low
+blast: low
+timeout: 600
+success: [service:docker_unauth, web:ui, cve:candidate]
+produces: [service:docker_unauth, web:ui, cve:candidate]
+
+steps:
+  - name: docker api unauthenticated
+    tool: service_probe
+    args: {target: "{target}", port: 2375}
+    keep_going: true
+
+  - name: docker api tls
+    tool: service_probe
+    args: {target: "{target}", port: 2376}
+    keep_going: true
+
+  - name: control plane probes
+    run: |
+      for url in \
+        "http://{target}:2375/version" \
+        "http://{target}:2375/containers/json" \
+        "https://{target}:6443/version" \
+        "https://{target}:10250/healthz" \
+        "http://{target}:2379/version" \
+        "http://{target}:8080/api/json" \
+        "http://{target}:8080/users/sign_in"; do
+        code=$(timeout 6 curl -sk -o /dev/null -w '%{http_code}' "$url" 2>/dev/null)
+        echo "$url -> ${code:-no-answer}"
+      done
+    keep_going: true
+
+  - name: web surface
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: ci panel on 8080
+    tool: http_probe
+    args: {url: "http://{target}:8080/"}
+    keep_going: true
+
+  - name: known panel issues
+    tool: vuln_scan
+    args: {target: "{url}", tags: "docker,kubernetes,jenkins,gitlab,exposure,misconfig"}
+    keep_going: true

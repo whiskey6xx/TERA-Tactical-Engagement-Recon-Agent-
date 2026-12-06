@@ -1,0 +1,63 @@
+# The one thing a second radio is for: a dedicated attack link.
+#
+# When a spare wireless interface is present (a USB adapter, second radio), this
+# brings it up on the same network as a separate client - its own MAC, its own
+# DHCP lease - and makes the local subnet prefer it. Rotating that link's MAC
+# later cannot disturb the operator's own connection, because the default route
+# stays on the original radio (`never-default` on the clone).
+#
+# All steps run on the HOST, not in the container: NetworkManager owns the
+# radios, and the container shares the host's network namespace but not its
+# privileges.
+id: wireless-link-setup
+name: Bring the spare radio up as the attack link
+stage: identify
+applies_to: []
+requires: [radio:spare]
+signature: []
+noise: low
+blast: low
+timeout: 300
+success: [link:attack-up]
+produces: [link:attack-up]
+
+steps:
+  - name: find the spare radio
+    host: true
+    run: >
+      bash -lc '
+      DEFAULT=$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1);
+      for i in $(ls /sys/class/net); do
+        [ -e /sys/class/net/$i/phy80211 ] || continue;
+        [ "$i" = "$DEFAULT" ] && continue;
+        echo "spare=$i mac=$(cat /sys/class/net/$i/address)";
+      done;
+      [ -n "$DEFAULT" ] && echo "default=$DEFAULT" || echo "default=none"'
+
+  - name: clone the Wi-Fi profile onto the spare radio
+    host: true
+    run: >
+      bash -lc '
+      DEFAULT=$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1);
+      SPARE=$(for i in $(ls /sys/class/net); do [ -e /sys/class/net/$i/phy80211 ] || continue; [ "$i" = "$DEFAULT" ] && continue; echo $i; done | head -1);
+      if [ -z "$SPARE" ]; then echo "ERROR: no spare radio"; exit 1; fi;
+      CONN=$(nmcli -g GENERAL.CONNECTION device show "$DEFAULT" 2>/dev/null | head -1);
+      if [ -z "$CONN" ] || [ "$CONN" = "--" ]; then echo "ERROR: no Wi-Fi profile to clone"; exit 1; fi;
+      NEW="${CONN}-attack";
+      nmcli connection show "$NEW" >/dev/null 2>&1 || nmcli connection clone "$CONN" "$NEW";
+      nmcli connection modify "$NEW" connection.interface-name "$SPARE" \
+        802-11-wireless.mac-address "" 802-11-wireless.bssid "" \
+        ipv4.route-metric 50 ipv4.never-default yes ipv6.route-metric 50 \
+        connection.autoconnect yes;
+      nmcli connection up "$NEW" >/dev/null && echo "up $NEW on $SPARE" || echo "ERROR: $NEW did not come up"'
+
+  - name: confirm the LAN leaves by the attack link
+    host: true
+    run: >
+      bash -lc '
+      SPARE=$(for i in $(ls /sys/class/net); do [ -e /sys/class/net/$i/phy80211 ] || continue; [ "$i" = "$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1)" ] && continue; echo $i; done | head -1);
+      ip -brief addr show "$SPARE" 2>/dev/null;
+      ip route show | grep "dev $SPARE" | head -4;
+      GW=$(ip route show default | sed -n "s/.* via \([^ ]*\).*/\1/p" | head -1);
+      ip route get "$GW" 2>/dev/null;
+      curl -sk -m 4 --interface "$SPARE" -o /dev/null -w "router=%{http_code}\n" "https://$GW/" || true'

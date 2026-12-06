@@ -1,0 +1,33 @@
+# Cameras and other IoT boxes.
+#
+# The reliable paths: RTSP on 554 with default credentials, an ONVIF/http API
+# with no auth, and the vendor's CGI handlers. Cameras rarely lock out, but they
+# also rarely need brute force - the defaults work.
+id: soho-iot-camera
+name: SOHO camera and IoT
+stage: access
+applies_to: [embedded, web-appliance, unknown]
+signature: [port:554, service:rtsp, service:onvif, service:exposed]
+requires: [host:live]
+noise: medium
+blast: medium
+timeout: 600
+success: [credential:web]
+produces: [credential:web, service:exposed]
+
+steps:
+  - name: streaming and management ports
+    run: "timeout 60 nmap -sT -Pn -p 23,80,443,554,1935,8000,8080,8081,8443,8554,37777 --open {target} 2>/dev/null | grep -E 'open|Nmap scan'"
+
+  - name: unauthenticated API
+    run: "for p in /onvif/device_service /cgi-bin/magicBox.cgi?action=getSystemInfo /ISAPI/System/deviceInfo /axis-cgi/basicdeviceinfo.cgi; do echo \"== $p\"; timeout 8 curl -sk http://{target}$p 2>/dev/null | head -4; done"
+    keep_going: true
+
+  - name: RTSP banner
+    run: "timeout 15 curl -s --max-time 10 rtsp://{target}:554/ 2>&1 | head -5"
+    keep_going: true
+
+  - name: default credentials
+    tool: web_crack
+    args: {target: "http://{target}/", max_attempts: 3}
+    keep_going: true

@@ -1,0 +1,58 @@
+# Is the router UI really enforcing authentication?
+#
+# This is the safe-access check: it never submits a password. It fetches the
+# pages a router serves before login and compares what came back. A 200 whose
+# body carries a serial, SSID, WAN address or firmware string is an access-control
+# finding, and it also tells the next template whether the login form exists at
+# all (some mesh systems have no local form; they are app-managed). It sends no
+# credential at all, not even a dummy: a Basic header counts as a failed login on
+# appliances that audit auth attempts.
+#
+# Vendor UIs commonly answer every path with 200 and a soft-404 page, so the
+# check compares body markers rather than trusting the status code.
+#
+# Sources: OWASP WSTG-ATHN/INFO; vendor advisories for unauthenticated info
+# disclosure (ZTE CVE-2026-34472, Netgear CVE-2017-5521); consumer KB notes.
+id: consumer-router-auth-surface
+name: Consumer router login and auth enforcement
+stage: identify
+applies_to: [web-appliance, network-device, embedded]
+requires: [web:ui]
+signature: [web:login, web:ui]
+noise: medium
+blast: low
+timeout: 480
+success: [path:hidden, web:soft404]
+produces: [web:login, web:soft404, path:hidden, device:serial]
+
+steps:
+  - name: documented login endpoints
+    tool: http_probe
+    args: {url: "{url}login.cgi"}
+    keep_going: true
+
+  - name: unauthenticated page comparison
+    run: |
+      tmp=$(mktemp)
+      for p in "" login.cgi login.html login.asp admin/ status.cgi system_status.asp cgi-bin/luci HNAP1/; do
+        code=$(timeout 8 curl -sk -o "$tmp" -w '%{http_code}' "{url}$p" 2>/dev/null)
+        size=$(wc -c < "$tmp" 2>/dev/null | tr -d ' ')
+        keys=$(grep -Eio 'serial[^<"]{0,24}|wan[ _-]?ip|ssid|firmware[^<"]{0,16}' "$tmp" 2>/dev/null | sort -u | head -4 | tr '\n' ',')
+        printf '%s code=%s bytes=%s keys=%s\n' "$p" "$code" "$size" "$keys"
+      done
+      rm -f "$tmp"
+    keep_going: true
+
+  - name: invalid session cookie only
+    run: |
+      for p in "" index.html admin/; do
+        code=$(timeout 8 curl -sk -o /dev/null -w '%{http_code}' -H 'Cookie: session=tera-invalid' "{url}$p" 2>/dev/null)
+        echo "$p bogus-cookie=$code"
+      done
+      echo "note: a 200 here is only interesting if the body differs from the anonymous fetch"
+    keep_going: true
+
+  - name: hidden admin paths
+    tool: content_discovery
+    args: {target: "{url}", wordlist: "admin"}
+    keep_going: true

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# One-shot CLI, or the chat interface when called with no arguments.
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+if [ "$#" -eq 0 ]; then
+    exec "$here/venv/bin/python" -m terranova.tui
+fi
+exec "$here/venv/bin/python" "$here/main.py" "$@"

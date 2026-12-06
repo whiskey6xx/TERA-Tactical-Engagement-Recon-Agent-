@@ -1,0 +1,58 @@
+# When the network will not let you in at layer 3, listen at layer 2.
+#
+# A monitor-mode radio captures what the access point sends in the clear:
+# beacon frames (SSID, channel, cipher), probe requests from clients, and - if a
+# client joins while you are listening - the four-way handshake of its WPA
+# session. That capture is the raw material for cracking the PSK of a *different*
+# SSID on the same AP (the main network, when the guest one isolates you).
+#
+# Every step needs root, and this agent runs as the operator. The steps
+# therefore use `sudo -n`: they fail fast with "sudo: a password is required"
+# instead of hanging on a prompt, and the operator can run the same commands
+# themselves. Nothing here deauthenticates or injects - a passive capture only.
+id: wireless-monitor-capture
+name: Passive monitor-mode capture
+stage: identify
+applies_to: []
+requires: [radio:monitor, radio:spare]
+signature: []
+noise: low
+blast: low
+timeout: 300
+success: [capture:wireless]
+produces: [capture:wireless, wifi:ap]
+
+steps:
+  - name: put the spare radio in monitor mode
+    host: true
+    run: >
+      bash -lc '
+      DEFAULT=$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1);
+      SPARE=$(for i in $(ls /sys/class/net); do [ -e /sys/class/net/$i/phy80211 ] || continue; [ "$i" = "$DEFAULT" ] && continue; echo $i; done | head -1);
+      if [ -z "$SPARE" ]; then echo "ERROR: no second radio - the built-in one must stay connected"; exit 1; fi;
+      sudo -n ip link set "$SPARE" down 2>&1 || { echo "BLOCKED: monitor mode needs root (sudo -n refused)"; exit 1; };
+      sudo -n iw dev "$SPARE" set type monitor 2>&1 &&
+        sudo -n ip link set "$SPARE" up &&
+        iw dev "$SPARE" info | head -6 || echo "ERROR: could not enter monitor mode"'
+
+  - name: what the airwaves say
+    host: true
+    run: >
+      bash -lc '
+      DEFAULT=$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1);
+      SPARE=$(for i in $(ls /sys/class/net); do [ -e /sys/class/net/$i/phy80211 ] || continue; [ "$i" = "$DEFAULT" ] && continue; echo $i; done | head -1);
+      [ -z "$SPARE" ] && { echo "ERROR: no monitor radio"; exit 1; };
+      sudo -n timeout 20 tcpdump -i "$SPARE" -nn -e -c 200 "type mgt" 2>/dev/null | head -40;
+      echo "capture-done"'
+
+  - name: record sixty seconds for the operator to crack
+    host: true
+    run: >
+      bash -lc '
+      DEFAULT=$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1);
+      SPARE=$(for i in $(ls /sys/class/net); do [ -e /sys/class/net/$i/phy80211 ] || continue; [ "$i" = "$DEFAULT" ] && continue; echo $i; done | head -1);
+      [ -z "$SPARE" ] && { echo "ERROR: no monitor radio"; exit 1; };
+      mkdir -p vault/scratch;
+      sudo -n timeout 60 tcpdump -i "$SPARE" -nn -w vault/scratch/wireless.pcap "type mgt or (type data and not broadcast)" 2>/dev/null;
+      ls -l vault/scratch/wireless.pcap 2>/dev/null;
+      echo "handshakes need a client to (re)join during the capture; aircrack-ng is not installed on this host"'

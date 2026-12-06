@@ -1,0 +1,20 @@
+# Runtime requirements for TERA-NOVA 0.2 (exact pins for a reproducible build).
+#
+# The venv here satisfies these. ChromaDB / onnxruntime / sentence-transformers
+# are NOT required: search is SQLite FTS5, which ships with Python.
+#
+# Bump deliberately, one at a time, and rerun scripts/smoke.py: smolagents
+# changed monitoring/parallel-call behaviour between 1.x releases.
+
+smolagents==1.26.0
+litellm==1.111.1
+requests==2.34.2
+PyYAML==6.0.4
+rich==15.0.0
+prompt_toolkit==3.0.53
+playwright==1.65.3
+impacket==0.13.1
+paramiko==5.1.0
+ldap3==2.9.1
+pillow==13.0.0
+pyserial==3.5

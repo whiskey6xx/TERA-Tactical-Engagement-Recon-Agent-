@@ -1,0 +1,37 @@
+# Bounded SSH credential check, with the spray caution attached.
+#
+# cred_test is supported only for ssh/ftp/telnet. Here it makes at most two
+# attempts for one account, which stays under common lockout thresholds; it is a
+# check, not a spray. A known secret should go through validate_access instead.
+# Sources: OpenSSH sshd_config man page; MITRE T1110.001; TERA cred_test contract.
+id: ssh-bounded-cred-check
+name: SSH bounded credential check
+stage: access
+applies_to: [linux, server]
+requires: [host:live]
+signature: [service:ssh, port:22]
+noise: medium
+blast: high
+timeout: 600
+success: [credential:ssh, access:user]
+produces: [credential:ssh, access:user]
+
+steps:
+  - name: ssh auth methods
+    run: |
+      timeout 25 nmap -sT -Pn -p22 -sV --script ssh-auth-methods,banner {target} 2>/dev/null \
+        | grep -Ei 'open|SSH|auth|publickey|password' | head -15
+    keep_going: true
+
+  - name: two-attempt check
+    tool: cred_test
+    args: {target: "{target}", service: "ssh", username: "admin", passwords: "passwords-small", max_attempts: 2}
+    keep_going: true
+
+  - name: if that failed
+    run: |
+      echo 'A negative result here is not "no SSH access". It means two guesses failed.'
+      echo 'Do not raise the cap: lockout, fail2ban and alerting are the likely outcome.'
+      echo 'A credential you already hold belongs in:'
+      echo '  validate_access(host="{target}", principal=..., secret=..., vector="ssh")'
+    keep_going: true

@@ -1,0 +1,44 @@
+# SMB signing and share surface.
+#
+# Signing decides whether NTLM relay is even worth planning; share permissions
+# decide whether there is a file-server finding. Both are pre-auth questions.
+# Sources: Microsoft SMB signing behavior; Microsoft SMB security hardening;
+# HackTricks SMB enumeration.
+id: smb-signing-share-identify
+name: SMB signing and share identify
+stage: identify
+applies_to: [windows, nas, server]
+requires: [host:live]
+signature: [service:smb, port:445, share:smb, smb:signing_off]
+noise: low
+blast: low
+timeout: 600
+success: [smb:signing_off, share:smb]
+produces: [smb:signing_off, share:smb]
+
+steps:
+  - name: smb quick enumerate
+    tool: smb_enum
+    args: {target: "{target}", mode: quick}
+    keep_going: true
+
+  - name: signing and shares
+    run: |
+      timeout 70 nmap -sT -Pn -p139,445 -T4 \
+        --script smb2-security-mode,smb2-capabilities,smb-enum-shares {target} 2>/dev/null \
+        | grep -Ei 'signing|share|required|message' | head -30
+    keep_going: true
+
+  - name: null and guest share listing
+    run: |
+      echo '[*] null session'
+      smbclient -L //{target}/ -N -m SMB2 2>&1 | head -25
+      echo '[*] guest session'
+      smbclient -L //{target}/ -U 'guest%' -m SMB2 2>&1 | head -25
+    keep_going: true
+
+  - name: relay candidate evidence
+    run: |
+      nxc smb {target} 2>/dev/null \
+        | grep -Ei 'signing|SMBv1|domain:|name:' | head -6
+    keep_going: true

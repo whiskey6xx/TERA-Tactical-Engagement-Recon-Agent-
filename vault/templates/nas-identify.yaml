@@ -1,0 +1,39 @@
+# NAS identification.
+#
+# NAS boxes expose SMB and/or NFS: read the SMB server/OS string, list shares
+# anonymously, and enumerate NFS exports with the rpcinfo/showmount scripts.
+# Exported shares and their permissions are the finding; nothing is written.
+# Source: HackTricks SMB/NFS; PTES.
+id: nas-identify
+name: NAS identify
+stage: identify
+applies_to: [nas, server]
+requires: [host:live]
+signature: [service:smb, service:nfs, share:smb, share:nfs]
+noise: low
+blast: low
+timeout: 600
+success: [device:model, share:smb, service:nfs]
+produces: [device:model, share:smb, service:nfs, service:smb]
+
+steps:
+  - name: service scan
+    tool: net_scan
+    args: {target: "{target}", depth: services}
+
+  - name: smb quick
+    tool: smb_enum
+    args: {target: "{target}", mode: quick}
+
+  - name: shares
+    run: "smbclient -L //{target}/ -N -m SMB3 2>&1 | head -45"
+    keep_going: true
+
+  - name: nfs and rpc
+    run: "nmap -sT -Pn -p111,139,445,2049,3260,5000,8080 -T4 --script rpcinfo,nfs-showmount,nfs-ls {target} 2>/dev/null | tail -45"
+    keep_going: true
+
+  - name: nas cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "smb,nfs,synology,qnap,truenas,wd"}
+    keep_going: true

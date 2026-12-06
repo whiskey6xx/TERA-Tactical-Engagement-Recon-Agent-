@@ -1,0 +1,33 @@
+# Printer or multifunction device.
+#
+# Printers answer on 9100 (raw), 631 (IPP) and 80 (embedded web). The web UI is
+# usually the weakest thing on the network: default admin, no lockout, and
+# configuration pages that leak the directory and the address book.
+id: soho-printer
+name: SOHO printer
+stage: identify
+applies_to: [embedded, web-appliance]
+signature: [service:ipp, port:631, port:9100, service:printer]
+requires: [host:live]
+noise: low
+blast: low
+timeout: 600
+success: [device:model, credential:web]
+produces: [device:model, credential:web]
+
+steps:
+  - name: print protocols
+    run: "timeout 60 nmap -sT -Pn -p 80,443,515,631,9100 --open {target} 2>/dev/null | grep -E 'open|Nmap scan'"
+
+  - name: embedded web UI
+    run: "for p in / /index.html /status.html /admin/ /web/guest/en/websys/webArch/mainFrame.cgi; do code=$(timeout 8 curl -sk -o /dev/null -w '%{http_code}' http://{target}$p 2>/dev/null); echo \"$p $code\"; done"
+    keep_going: true
+
+  - name: IPP capabilities
+    run: "timeout 20 curl -s -o - http://{target}:631/ 2>/dev/null | grep -iE 'printer|model|ipp' | head -10"
+    keep_going: true
+
+  - name: default admin login
+    tool: web_crack
+    args: {target: "http://{target}/", max_attempts: 3}
+    keep_going: true

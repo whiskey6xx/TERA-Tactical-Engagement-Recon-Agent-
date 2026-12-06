@@ -1,0 +1,37 @@
+# Default and weak credentials on the switch management plane.
+#
+# Vendor defaults are documented, not guessed: Aruba Instant On 1830 is
+# admin/blank, Extreme EXOS is admin/blank, MikroTik prints a per-device password
+# on the label, RUCKUS ICX uses super/sp-admin, Netgear ProSAFE Web/Click
+# switches default to password, TP-Link Omada and EnGenius to admin/*. AAA
+# lockout is shared with the network engineers, so this stays at two or three
+# attempts per account and stops - a lockout is an outage on the management
+# plane, not just a failed login.
+# Sources: see vault/kb/enterprise-switching/default-credentials-and-lockout.md
+id: switch-default-creds
+name: Switch default credentials (capped, lockout-aware)
+stage: access
+applies_to: [network-device]
+requires: [host:live, "device:family=network"]
+signature: [service:ssh, web:ui, service:telnet]
+noise: medium
+blast: high
+timeout: 900
+success: [credential:ssh, credential:web]
+produces: [credential:ssh, credential:web, credential:any]
+
+steps:
+  - name: ssh vendor defaults
+    tool: cred_test
+    args: {target: "{target}", service: "ssh", username: "admin", max_attempts: 3}
+    keep_going: true
+
+  - name: web ui vendor defaults
+    tool: web_crack
+    args: {target: "{url}", max_attempts: 3}
+    keep_going: true
+
+  - name: telnet exposure only
+    run: |-
+      nmap -sT -Pn -p23 -T4 --script banner {target} 2>/dev/null | tail -12
+    keep_going: true

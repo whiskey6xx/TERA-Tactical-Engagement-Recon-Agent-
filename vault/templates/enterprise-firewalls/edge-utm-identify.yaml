@@ -1,0 +1,74 @@
+# Edge UTM / small-enterprise firewall fingerprint (read-only).
+#
+# Covers Sophos XG/XGS, WatchGuard Firebox, Zyxel ZyWALL/USG and DrayTek Vigor.
+# These are different products with different consoles, but the first pass is
+# the same: management ports, landing page, TLS certificate, SNMP identity,
+# and the vendor-specific admin/user portal path.
+#
+# Sophos serves the admin console on 4444 and the user portal on 4443 by
+# default; the VPN portal is 443 on SFOS 20+. WatchGuard/Zyxel/DrayTek
+# commonly use 443. Confirm on the device.
+#
+# No credential attempt. Use enterprise-firewall-web-access with a 3-attempt
+# cap; these UIs frequently lock out.
+#
+# Sources: Sophos "Manage Sophos Firewall" (admin/admin) and "Admin and user
+# settings" (admin console 4444, user portal 4443, VPN portal 443),
+# WatchGuard Firebox quick start (admin/readwrite), ZyWALL USG user guide
+# (admin/1234), DrayTek default-password KB (admin/admin on current models).
+# See vault/kb/enterprise-firewalls/vendor-management-interfaces.md.
+id: edge-utm-identify
+name: Edge UTM firewall identify
+stage: identify
+applies_to: [network-device, web-appliance]
+requires: [host:live]
+signature:
+  - "device:vendor=Sophos"
+  - "device:vendor=WatchGuard"
+  - "device:vendor=Zyxel"
+  - "device:vendor=DrayTek"
+  - "web:ui"
+noise: low
+blast: low
+timeout: 720
+runbook: attack-network-gear
+success: [app:version, device:model, web:title, web:login, device:firmware]
+produces: [app:version, device:model, web:title, web:login, device:firmware]
+
+steps:
+  - name: management ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "22,80,443,4443,4444,8443"}
+    keep_going: true
+
+  - name: https console
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: console surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  # Sophos admin console 4444, user/VPN portal 443 and 4443, plus the
+  # common UTM console paths. GET only.
+  - name: utm console paths
+    run: |-
+      for base in "https://{target}" "https://{target}:4443" "https://{target}:4444"; do
+        for p in /webconsole/ /auth/login /cgi-bin/ /; do
+          code=$(curl -sk -o /dev/null --max-time 6 -w '%{http_code}' "$base$p" 2>/dev/null)
+          [ "$code" != "000" ] && echo "$base$p $code"
+        done
+      done
+    keep_going: true
+
+  - name: vendor research
+    tool: research_device
+    args: {subject: "{model}"}
+    keep_going: true

@@ -1,0 +1,44 @@
+# Configuration-file exposure on switches and controllers.
+#
+# Switches back up their configuration over HTTP, TFTP or SCP, and the backup
+# is often left where the web server serves it: /backup, /config, /running-config,
+# /nvram, vendor CGI paths that dump the startup config. Reading a config is a
+# disclosure finding and hands over SNMP strings, local usernames, hashes, VLAN
+# design and TACACS/RADIUS secrets. GET only - no upload, no restore, no write.
+# Sources: vendor "backup and restore" documentation; NVD CVE-2022-23684 is what
+#   a readable config is a step towards; OWASP testing guide on file exposure.
+id: switch-config-exposure
+name: Switch config backup exposure (read-only)
+stage: access
+applies_to: [network-device, web-appliance]
+requires: [host:live, "device:family=network"]
+signature: [web:ui, service:https, port:443, port:80]
+noise: medium
+blast: medium
+timeout: 600
+success: [path:hidden]
+produces: [path:hidden, web:soft404]
+
+steps:
+  - name: hidden paths on the management UI
+    tool: content_discovery
+    args: {target: "{url}", wordlist: "common"}
+    keep_going: true
+
+  - name: config backup names
+    run: |-
+      for p in backup config running-config startup-config nvram config.bak backup.cfg cfg/startup-config; do
+        code=$(timeout 10 curl -sk -o /dev/null -w '%{http_code}' "{url}$p" 2>/dev/null)
+        echo "$code $p"
+      done
+    keep_going: true
+
+  - name: tftp and scp hints
+    run: |-
+      timeout 15 curl -sk "{url}" 2>/dev/null | grep -Eio '(tftp|scp|sftp|backup)[^<"]{0,60}' | head -10
+    keep_going: true
+
+  - name: exposed config templates
+    tool: vuln_scan
+    args: {target: "{target}", tags: "exposure,backup"}
+    keep_going: true

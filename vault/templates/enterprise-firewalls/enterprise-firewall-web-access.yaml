@@ -1,0 +1,45 @@
+# Generic web-management credential path for enterprise firewalls.
+#
+# One capped pass, no spray. web_crack orders the candidates: credentials
+# already known for the host, serial-number-like tokens read from the device's
+# own pages, the vendor's factory defaults, then the appliance defaults. It
+# stops on success, records the credential, and stops immediately on a lockout.
+#
+# max_attempts: 3 is deliberate. Firewall admin UIs commonly lock after a
+# handful of failures, and a lockout ends the test and can lock out the real
+# administrator. Do not raise this in the library. If the three candidates are
+# exhausted, the answer is the recovery path or a labelled finding, not a
+# larger wordlist.
+#
+# This template intentionally has no web_login step: web_login is for ONE
+# explicit principal/secret pair, which a generic template cannot know. Use it
+# manually (or in a composed session plan) only when a specific credential is
+# already in hand.
+#
+# Sources: vendor default-credential documentation and reset guides collected
+# in vault/kb/enterprise-firewalls/default-credentials-and-device-labels.md.
+id: enterprise-firewall-web-access
+name: Enterprise firewall web access
+stage: access
+applies_to: [network-device, web-appliance]
+requires: [web:ui]
+signature:
+  - "device:family=firewall"
+  - "device:vendor"
+  - "web:login"
+noise: medium
+blast: high
+timeout: 600
+runbook: attack-network-gear
+success: [credential:web, access:admin]
+produces: [credential:web, access:admin, credential:verified]
+
+steps:
+  - name: console reachable
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: ordered credential pass capped at three
+    tool: web_crack
+    args: {target: "{url}", max_attempts: 3}

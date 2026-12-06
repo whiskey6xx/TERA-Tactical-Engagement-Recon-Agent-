@@ -1,0 +1,59 @@
+# When a sweep comes back "every address refuses, nothing exposes a service",
+# the network is isolating this client. One of the cheapest things to rule out is
+# a MAC blocklist: present a new locally-administered address on the attack
+# radio and rescan. If the isolation is at the SSID/AP level this changes
+# nothing - the template says so rather than pretending otherwise.
+#
+# Host steps: NetworkManager owns the radio. The attack radio is the wireless
+# interface that does NOT carry the default route, so rotating it cannot cut the
+# operator's internet connection.
+id: wireless-mac-rotate
+name: Rotate the attack radio's MAC and rescan
+stage: access
+applies_to: []
+requires: [net:isolated]
+signature: []
+noise: low
+blast: low
+timeout: 240
+success: [link:rotated]
+produces: [link:rotated]
+
+steps:
+  - name: which radio is the attack link
+    host: true
+    run: >
+      bash -lc '
+      DEFAULT=$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1);
+      ATTACK=$(for i in $(ls /sys/class/net); do [ -e /sys/class/net/$i/phy80211 ] || continue; [ "$i" = "$DEFAULT" ] && continue; echo $i; done | head -1);
+      echo "default=$DEFAULT attack=${ATTACK:-none}";
+      [ -n "$ATTACK" ] && echo "attack_mac=$(cat /sys/class/net/$ATTACK/address)"'
+
+  - name: new locally administered address, reconnect
+    host: true
+    run: >
+      bash -lc '
+      DEFAULT=$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1);
+      ATTACK=$(for i in $(ls /sys/class/net); do [ -e /sys/class/net/$i/phy80211 ] || continue; [ "$i" = "$DEFAULT" ] && continue; echo $i; done | head -1);
+      if [ -z "$ATTACK" ]; then echo "ERROR: no attack radio to rotate"; exit 1; fi;
+      CONN=$(nmcli -g GENERAL.CONNECTION device show "$ATTACK" | head -1);
+      if [ -z "$CONN" ] || [ "$CONN" = "--" ]; then echo "ERROR: $ATTACK has no NetworkManager profile"; exit 1; fi;
+      OLD=$(cat /sys/class/net/$ATTACK/address);
+      NEW=$(printf "02:%02x:%02x:%02x:%02x:%02x" $((RANDOM%256)) $((RANDOM%256)) $((RANDOM%256)) $((RANDOM%256)) $((RANDOM%256)));
+      nmcli connection modify "$CONN" 802-11-wireless.cloned-mac-address "$NEW" >/dev/null &&
+        nmcli connection up "$CONN" >/dev/null || { echo "ERROR: reconnect failed"; exit 1; };
+      sleep 2;
+      NOW=$(cat /sys/class/net/$ATTACK/address);
+      echo "rotated $ATTACK $OLD -> $NOW on $CONN";
+      [ "$NOW" = "$NEW" ] || { echo "ERROR: interface kept $NOW"; exit 1; }'
+
+  - name: can the router be reached from the new identity
+    host: true
+    run: >
+      bash -lc '
+      ATTACK=$(for i in $(ls /sys/class/net); do [ -e /sys/class/net/$i/phy80211 ] || continue; [ "$i" = "$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1)" ] && continue; echo $i; done | head -1);
+      GW=$(ip route show default | sed -n "s/.* via \([^ ]*\).*/\1/p" | head -1);
+      [ -z "$ATTACK" ] && { echo "ERROR: no attack radio"; exit 1; };
+      ip route get "$GW" 2>/dev/null;
+      curl -sk -m 4 --interface "$ATTACK" -o /dev/null -w "router_https=%{http_code}\n" "https://$GW/" || true;
+      nmap -sT -Pn --open -p 80,443,22,8080,8443 --host-timeout 8s -e "$ATTACK" "$GW" 2>/dev/null | grep -E "open|Nmap done" || true'

@@ -1,0 +1,61 @@
+# pfSense / OPNsense management-plane fingerprint (read-only).
+#
+# Both are FreeBSD-based firewall distributions with a webConfigurator on 443
+# (often also 80 redirecting to 443) and SSH on 22. pfSense defaults to
+# admin/pfsense; OPNsense to root/opnsense on the installer/appliance image.
+# Those are factory defaults and are normally changed; they are documented,
+# not universal.
+#
+# This template only fingerprints. A credential pass is
+# enterprise-firewall-web-access (web_crack, max 3).
+#
+# Sources: Netgate pfSense "Default Username and Password"; OPNsense
+# quickstart (root/opnsense); Netgate pfSense configuration docs. See
+# vault/kb/enterprise-firewalls/vendor-management-interfaces.md.
+id: pfsense-opnsense-identify
+name: pfSense and OPNsense identify
+stage: identify
+applies_to: [network-device, web-appliance]
+requires: [host:live]
+signature: ["device:vendor=pfSense", "device:vendor=OPNsense", "web:ui"]
+noise: low
+blast: low
+timeout: 600
+runbook: attack-network-gear
+success: [app:version, device:model, web:title, web:login, device:firmware]
+produces: [app:version, device:model, web:title, web:login, device:firmware]
+
+steps:
+  - name: management ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "22,80,443,8080"}
+    keep_going: true
+
+  - name: https console
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: console surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  # webConfigurator paths. GET only.
+  - name: webconfigurator paths
+    run: |-
+      for p in /index.php /login/ /system.php /; do
+        code=$(curl -sk -o /dev/null --max-time 6 -w '%{http_code}' "https://{target}$p" 2>/dev/null)
+        [ "$code" != "000" ] && echo "$p $code"
+      done
+    keep_going: true
+
+  - name: vendor research
+    tool: research_device
+    args: {subject: "pfSense OPNsense firewall"}
+    keep_going: true

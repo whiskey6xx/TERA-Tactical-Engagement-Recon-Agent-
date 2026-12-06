@@ -1,0 +1,69 @@
+# Printer / MFP identification, management surface and CVE candidates.
+#
+# Everything here is read-only: PJL INFO commands, IPP attribute reads, EWS
+# GETs. No job submission, no queue purge, no firmware flash, no NVRAM write.
+# Ports: 631 IPP (RFC 8011), 9100 raw/PJL, 515 LPD, 161 SNMP, 80/443 embedded
+# web server, 1900 UPnP, 5353 mDNS.
+# Sources: RFC 8011 (IPP), HPE PJL Technical Reference Manual, and the vendor
+# embedded-web-server guides cited in kb/appliances/printer-mfp.md.
+id: appliance-printer-mfp
+name: Printer / MFP surface
+stage: identify
+applies_to: [printer, embedded]
+requires: [host:live]
+signature: [service:ipp, port:631, port:9100, port:515, web:title=HP, web:title=Xerox, web:title=Canon, web:title=Ricoh, web:title=Brother, web:title=Kyocera]
+noise: low
+blast: low
+timeout: 900
+success: [device:model, device:vendor, web:ui, service:ipp]
+produces: [device:model, device:vendor, device:serial, web:ui, cve:candidate]
+
+steps:
+  - name: printer ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "80,161,443,515,631,9100"}
+
+  # Unauthenticated on most devices. ID and CONFIG name the model and firmware;
+  # STATUS gives paper/error state. INFO only - never DEFAULT or FS* commands.
+  - name: pjl identity
+    run: |-
+      printf '@PJL INFO ID\r\n@PJL INFO STATUS\r\n@PJL INFO CONFIG\r\n\f' \
+        | timeout 8 nc -w 4 {target} 9100 2>/dev/null | head -40
+    keep_going: true
+
+  # Read the attributes, not the jobs. Get-Jobs would expose other people's
+  # document names and is deliberately not run here.
+  - name: ipp attributes
+    run: |-
+      ipptool -tv ipp://{target}:631/ipp/print get-printer-attributes.test 2>/dev/null | head -40
+    keep_going: true
+
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  - name: web admin
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: web fingerprint
+    tool: web_scan
+    args: {target: "{url}"}
+    keep_going: true
+
+  # Vendor EWS status pages are often unauthenticated and print model, serial,
+  # firmware and address-book/LDAP settings. That page is a finding by itself.
+  - name: admin paths
+    tool: content_discovery
+    args: {target: "{url}", wordlist: admin}
+    keep_going: true
+
+  - name: vendor cves
+    tool: vuln_scan
+    args:
+      target: "{target}"
+      severity: "high,critical"
+      tags: "printer,ipp,hp,xerox,canon,ricoh,brother,kyocera"
+    keep_going: true

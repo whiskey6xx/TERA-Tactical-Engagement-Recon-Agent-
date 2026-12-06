@@ -1,0 +1,40 @@
+# macOS host identification.
+#
+# A Mac on the LAN usually advertises itself: SMB (445), AFP (548), Screen
+# Sharing/VNC (5900), SSH (22), Bonjour/mDNS. Read the SMB server name and VNC
+# banner, check for SSH, then look for missing FileVault / old software.
+# Source: HackTricks macOS/Apple services; PTES.
+id: macos-identify
+name: macOS identify
+stage: identify
+applies_to: [macos]
+requires: [host:live]
+signature: [service:afp, service:vnc, service:ssh, service:smb, device:macos]
+noise: low
+blast: low
+timeout: 600
+success: [device:model, service:afp, service:vnc, service:ssh]
+produces: [device:model, service:afp, service:vnc, service:ssh, service:smb]
+
+steps:
+  - name: service scan
+    tool: net_scan
+    args: {target: "{target}", depth: services}
+
+  - name: apple services
+    run: "nmap -sT -Pn -p22,88,139,445,548,5900,3283,5353 -T4 --script smb-os-discovery,banner {target}"
+    keep_going: true
+
+  - name: smb name
+    tool: smb_enum
+    args: {target: "{target}", mode: quick}
+    keep_going: true
+
+  - name: screen sharing banner
+    run: "printf '' | nc -w 3 {target} 5900 2>/dev/null | head -2; printf '' | nc -w 3 {target} 548 2>/dev/null | head -2"
+    keep_going: true
+
+  - name: apple cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "macos,apple,smb"}
+    keep_going: true

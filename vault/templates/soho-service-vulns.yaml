@@ -1,0 +1,25 @@
+# Known vulnerabilities on the services we have already found.
+#
+# Nuclei with a narrow tag set plus the read-only NSE scripts. The point is not
+# to find everything - it is to find the one CVE that turns enumeration into
+# access, without spending an hour on templates for software that is not there.
+id: soho-service-vulns
+name: SOHO service vulnerabilities
+stage: identify
+applies_to: [web-appliance, server, embedded, network-device, windows, linux, unknown]
+signature: [app:version, cve:candidate, web:ui]
+requires: [web:ui]
+noise: medium
+blast: low
+timeout: 900
+success: [cve:candidate]
+produces: [cve:candidate, app:version]
+
+steps:
+  - name: template scan
+    tool: vuln_scan
+    args: {target: "{target}"}
+
+  - name: service banners
+    run: "timeout 120 nmap -sT -Pn -sV --version-light --script http-title,http-headers,ssl-cert,banner -p 80,443,8080,8443 {target} 2>/dev/null | grep -vE '^$' | head -40"
+    keep_going: true

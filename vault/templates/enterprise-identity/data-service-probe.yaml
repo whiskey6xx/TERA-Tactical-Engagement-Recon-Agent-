@@ -1,0 +1,55 @@
+# Data-service exposure: the services that answer without a password.
+#
+# NFS exports, Redis, MongoDB, the Docker API, anonymous LDAP, Elasticsearch,
+# memcached, MySQL and Postgres each get one read-only probe. Nothing here writes
+# to a service; a write turns an exposure into an outage.
+# Sources: service_probe contract; Redis security docs; MongoDB authentication
+# docs; Docker daemon socket docs; PostgreSQL pg_hba docs.
+id: data-service-probe
+name: Data service exposure probe
+stage: identify
+applies_to: [server, linux, nas]
+requires: [host:live]
+signature: [service:nfs, service:redis, service:mongo, service:docker, service:ldap, service:es, service:mysql, service:postgres]
+noise: low
+blast: low
+timeout: 900
+success: [service:exposed, share:nfs, service:redis_unauth, service:mongo_unauth, service:docker_unauth, service:ldap_anon, service:es_unauth, service:mysql, service:postgres, service:mssql]
+produces: [service:exposed, share:nfs, service:redis_unauth, service:mongo_unauth, service:docker_unauth, service:ldap_anon, service:es_unauth, service:mysql, service:postgres, service:mssql]
+
+steps:
+  - name: data ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "1433,3306,5432,6379,9200,11211,27017"}
+    keep_going: true
+
+  - name: default probe set
+    tool: service_probe
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: elasticsearch and search
+    tool: service_probe
+    args: {target: "{target}", port: 9200}
+    keep_going: true
+
+  - name: mysql
+    tool: service_probe
+    args: {target: "{target}", port: 3306}
+    keep_going: true
+
+  - name: postgres
+    tool: service_probe
+    args: {target: "{target}", port: 5432}
+    keep_going: true
+
+  - name: read-only evidence
+    run: |
+      echo '[*] Redis INFO (read-only)'
+      printf 'INFO server\r\n' | timeout 6 nc {target} 6379 2>/dev/null \
+        | grep -Ei 'redis_version|NOAUTH|DENIED' | head -3
+      echo '[*] Elasticsearch root'
+      timeout 6 curl -s http://{target}:9200/ 2>/dev/null | head -20
+      echo '[*] Memcached stats'
+      printf 'stats\r\n' | timeout 6 nc {target} 11211 2>/dev/null | head -8
+    keep_going: true

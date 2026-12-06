@@ -1,0 +1,51 @@
+# Router / gateway fingerprint pass.
+#
+# What works on SOHO routers, in order: read the UPnP device description (model,
+# firmware, control URLs), read the web UI title and headers, then map the CGI
+# endpoints that default-page scans reveal. Model + firmware is what makes the
+# rest of the engagement tractable (default credentials, known CVEs).
+# Sources: HackTricks UPnP/SSDP, observed CR1000B/Verizon gateways, Zyxel and
+# Netgear UPnP research (Trail of Bits).
+id: network-router-identify
+name: Router identify
+stage: identify
+applies_to: [network-device, web-appliance]
+requires: [host:live]
+signature: [web:ui, device:model, upnp:exposed, service:http, service:https]
+not_for: [mobile-hotspot, phone]
+noise: low
+blast: low
+timeout: 600
+success: [device:model, device:vendor, web:ui, upnp:exposed]
+produces: [device:model, device:vendor, device:firmware, web:title]
+
+steps:
+  - name: upnp identity
+    tool: upnp_probe
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: web surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: web fingerprint
+    tool: web_scan
+    args: {target: "{url}"}
+    keep_going: true
+
+  - name: headers and landing page
+    run: |-
+      curl -skI --max-time 8 {url} | head -25; curl -sk --max-time 8 {url} | head -60
+    keep_going: true
+
+  - name: common router paths
+    run: |-
+      for p in /login.cgi /loginStatus.cgi /setup.cgi /cgi-bin/luci /cgi-bin/ /index.asp /default.asp /status.html /home.html /admin/; do code=$(curl -sk -o /dev/null --max-time 6 -w '%{http_code}' {url}$p 2>/dev/null); [ "$code" != "000" ] && echo "$p $code"; done
+    keep_going: true
+
+  - name: router cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "router,upnp,default-login"}
+    keep_going: true

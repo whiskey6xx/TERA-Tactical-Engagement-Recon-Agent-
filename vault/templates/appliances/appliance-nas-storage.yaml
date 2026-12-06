@@ -1,0 +1,69 @@
+# NAS / SAN / storage appliance identification and management surface.
+#
+# Read-only: anonymous SMB share listing, NFS export listing, iSCSI portal
+# discovery, HTTP GETs. No share writes, no snapshot deletion, no LUN
+# creation, no array reconfiguration.
+# Ports: DSM 5000/5001, QTS 8080/443, TrueNAS 80/443, WD 80/443, SMB 445,
+# NFS 2049, iSCSI 3260, SSH 22, AFP 548, rsync 873, SNMP 161.
+# Sources: Synology DSM API guide, QNAP QSA advisories, TrueNAS docs, RFC 7143
+# (iSCSI); see kb/appliances/nas-san.md.
+id: appliance-nas-storage
+name: NAS / storage surface
+stage: identify
+applies_to: [nas, server]
+requires: [host:live]
+signature: [service:nfs, share:nfs, port:5000, port:5001, port:3260, port:2049, web:title=Synology, web:title=QNAP, web:title=TrueNAS, web:title=DSM]
+noise: low
+blast: low
+timeout: 900
+success: [device:model, share:smb, service:nfs, web:ui]
+produces: [device:model, device:vendor, share:smb, share:nfs, web:ui, cve:candidate]
+
+steps:
+  - name: storage ports
+    tool: net_scan
+    args:
+      target: "{target}"
+      depth: services
+      ports: "22,80,139,443,445,548,873,2049,3260,5000,5001,8080,8081,161"
+
+  - name: smb quick
+    tool: smb_enum
+    args: {target: "{target}", mode: quick}
+    keep_going: true
+
+  # showmount -e is the classic anonymous export list. The tool refuses unless
+  # the engagement is authorized, which is correct: it is a read of the export
+  # table, not of the data.
+  - name: nfs exports
+    tool: service_probe
+    args: {target: "{target}", port: 2049}
+    depends_on: service:nfs
+    keep_going: true
+
+  - name: web admin
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: web surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  # The DSM/QuTS web API answers a version query without authentication. It
+  # names the platform and API version before any login is attempted.
+  - name: dsm api version
+    run: |-
+      curl -sk -m 8 "https://{target}:5001/webapi/query.cgi?api=SYNO.API.Info&version=1&method=query&query=SYNO.API.Auth" 2>/dev/null | head -c 1500
+      echo
+      curl -sk -m 8 "https://{target}:8080/cgi-bin/authLogin.cgi" -o /dev/null -w 'qts_login=%{http_code}\n' 2>/dev/null
+    keep_going: true
+
+  - name: storage cves
+    tool: vuln_scan
+    args:
+      target: "{target}"
+      severity: "high,critical"
+      tags: "synology,qnap,truenas,freenas,smb,nfs,iscsi,san"
+    keep_going: true

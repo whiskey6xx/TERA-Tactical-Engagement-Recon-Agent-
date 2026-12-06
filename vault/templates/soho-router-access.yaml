@@ -1,0 +1,44 @@
+# The router itself.
+#
+# SOHO routers are compromised through a short, boring list: the admin login,
+# the UPnP control API, unauthenticated CGI endpoints, and firmware CVEs.
+# Order matters - the login is quiet and the CGI paths are loud.
+#
+# UPnP matters more than it looks: research on router defaults found UPnP
+# enabled on the LAN by default on many models, supporting AddPortMapping,
+# which is enough for a man-in-the-middle (ASIACCS 2024, router default
+# settings).
+id: soho-router-access
+name: SOHO router access
+stage: access
+applies_to: [web-appliance, network-device]
+signature: [device:model, upnp:exposed, web:ui]
+requires: [web:ui]
+noise: medium
+blast: high
+timeout: 900
+success: [credential:web, access:admin]
+produces: [credential:web, device:model, path:hidden]
+
+steps:
+  - name: identify the model
+    tool: upnp_probe
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: fingerprint the firmware
+    tool: web_scan
+    args: {target: "{url}"}
+
+  - name: common CGI endpoints
+    run: "for p in /login.cgi /loginStatus.cgi /setup.cgi /cgi-bin/fqc.cgi /upnpdevicelist.cgi /.git/config /backup.cfg /config.bin /admin/ /status.html; do code=$(timeout 8 curl -sk -o /dev/null -w '%{http_code}' {url}$p 2>/dev/null); echo \"$p $code\"; done"
+    keep_going: true
+
+  - name: vendor defaults and the serial
+    tool: web_crack
+    args: {target: "{url}", max_attempts: 3}
+
+  - name: unauth service exposure
+    tool: content_discovery
+    args: {target: "{url}", wordlist: "admin"}
+    keep_going: true

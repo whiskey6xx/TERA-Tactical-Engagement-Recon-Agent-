@@ -1,0 +1,56 @@
+# UPS / PDU management card surface: APC (Schneider), Eaton, and rebadged
+# Network Management Cards.
+#
+# Read-only: SNMP identity/ups MIB reads, UPnP, HTTP GETs. Never send an SNMP
+# set, never switch an outlet, never schedule a shutdown, never upload
+# firmware. A power action here is an outage.
+# Ports: 161/udp SNMP, 80/443 web NMC, 21/22/23 legacy CLI, 162 traps.
+# Sources: APC Network Management Card user guide (default apc/apc), APC
+# TLStorm FAQ (CVE-2022-22805/22806), Eaton security advisories; see
+# kb/appliances/power-backup-proxy.md.
+id: appliance-ups-pdu
+name: UPS / PDU surface
+stage: identify
+applies_to: [embedded, network-device, server]
+requires: [host:live]
+signature: [device:family=ups, device:vendor=APC, device:vendor=Eaton, web:title=UPS, web:title=APC, web:title=PDU, web:title=Network Management Card, web:title=Smart-UPS]
+noise: low
+blast: low
+timeout: 900
+success: [device:model, device:vendor, web:ui, snmp:community]
+produces: [device:model, device:vendor, web:ui, snmp:community, cve:candidate]
+
+steps:
+  - name: power ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "21,22,23,80,161,443"}
+
+  # sysDescr/sysName name the model and firmware; APC UPS MIBs also expose
+  # battery and load state. Identity depth only - no write OIDs.
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  - name: upnp identity
+    tool: upnp_probe
+    args: {target: "{target}"}
+    keep_going: true
+
+  - name: web admin
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: web surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: power cves
+    tool: vuln_scan
+    args:
+      target: "{target}"
+      severity: "high,critical"
+      tags: "apc,eaton,ups,pdu,power,schneider"
+    keep_going: true

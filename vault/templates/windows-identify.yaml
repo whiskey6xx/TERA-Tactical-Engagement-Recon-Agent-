@@ -1,0 +1,39 @@
+# Windows host identification.
+#
+# Order: SMB dialect/signing and OS information first (smb-os-discovery,
+# smb2-security-mode), anonymous share listing, then RDP/WinRM presence. All of
+# this is pre-auth and quiet.
+# Source: HackTricks 139/445 SMB enumeration; PTES.
+id: windows-identify
+name: Windows identify
+stage: identify
+applies_to: [windows]
+requires: [host:live]
+signature: [service:smb, service:rdp, service:winrm, "smb:signing_off"]
+noise: low
+blast: low
+timeout: 600
+success: [device:model, smb:signing_off, share:smb]
+produces: [device:model, service:smb, service:rdp, service:winrm, share:smb]
+
+steps:
+  - name: smb quick
+    tool: smb_enum
+    args: {target: "{target}", mode: quick}
+
+  - name: smb and rdp discovery
+    run: "nmap -sT -Pn -p139,445,3389,5985,5986 -T4 --script smb-os-discovery,smb2-security-mode,smb2-capabilities,rdp-ntlm-info {target}"
+    keep_going: true
+
+  - name: anonymous share listing
+    run: "smbclient -L //{target}/ -N -m SMB2 2>&1 | head -40"
+    keep_going: true
+
+  - name: guest access
+    run: "smbclient -L //{target}/ -U 'guest%' -m SMB2 2>&1 | head -40"
+    keep_going: true
+
+  - name: windows cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "smb,windows,rdp,ms-windows"}
+    keep_going: true

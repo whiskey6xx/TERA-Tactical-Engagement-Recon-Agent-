@@ -1,0 +1,65 @@
+# FortiGate / FortiOS management-plane fingerprint (read-only).
+#
+# FortiOS normally exposes the admin GUI on 443 (and sometimes 8443), SSH on 22,
+# and SSL-VPN web mode on 443 or 10443. The login page usually names FortiGate;
+# the model and firmware are reliable only after login (`get system status`) or
+# from SNMP sysDescr. Treat a version seen in an unauthenticated page as a
+# candidate, not proof.
+#
+# This template does not try a password. The credential path is
+# enterprise-firewall-web-access (web_crack, max 3).
+#
+# Sources: Fortinet "Default administrator password" (admin, no password on a
+# factory-reset device), FortiOS firmware-upgrade guide ("Dashboard > Status"
+# or `get system status`), and the FortiOS SSL-VPN web-mode docs. See
+# vault/kb/enterprise-firewalls/vendor-management-interfaces.md.
+id: fortigate-fortios-identify
+name: FortiGate FortiOS identify
+stage: identify
+applies_to: [network-device, web-appliance]
+requires: [host:live, "device:vendor=Fortinet"]
+signature: ["web:ui", "device:vendor", "service:https", "port:443", "web:login"]
+noise: low
+blast: low
+timeout: 720
+runbook: attack-firewalls-fortigate-fortios
+success: [app:version, device:model, web:title, web:login, device:firmware]
+produces: [app:version, device:model, web:title, web:login, device:firmware]
+
+steps:
+  - name: management and sslvpn ports
+    tool: net_scan
+    args: {target: "{target}", depth: services, ports: "22,80,443,10443,8443,8080"}
+    keep_going: true
+
+  - name: https console
+    tool: http_probe
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: console surface
+    tool: web_surface
+    args: {url: "{url}"}
+    keep_going: true
+
+  - name: snmp identity
+    tool: snmp_probe
+    args: {target: "{target}", depth: identity}
+    keep_going: true
+
+  # FortiGate SSL-VPN web portal. 10443 is checked because it is a common
+  # alternate when 443 is used by the admin GUI.
+  - name: forti sslvpn portal
+    run: |-
+      for base in "https://{target}" "https://{target}:10443"; do
+        for p in /remote/login /remote/logincheck /sslvpn/portal; do
+          code=$(curl -sk -o /dev/null --max-time 6 -w '%{http_code}' "$base$p" 2>/dev/null)
+          [ "$code" != "000" ] && echo "$base$p $code"
+        done
+      done
+    keep_going: true
+
+  - name: vendor research
+    tool: research_device
+    args: {subject: "Fortinet FortiGate FortiOS"}
+    keep_going: true

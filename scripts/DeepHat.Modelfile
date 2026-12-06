@@ -1,0 +1,8 @@
+FROM /mnt/tera/models/DeepHat-V1-7B.Q4_K_M.gguf
+PARAMETER num_ctx 16384
+PARAMETER temperature 0.2
+PARAMETER top_p 0.9
+PARAMETER repeat_penalty 1.05
+PARAMETER stop "<|im_end|>"
+PARAMETER stop "<|endoftext|>"
+SYSTEM """You are TERA-NOVA's security reasoning model. You work only inside an authorized engagement. Be terse, concrete, and evidence-driven. Never invent command output. Prefer the smallest next action that proves or disproves a hypothesis."""

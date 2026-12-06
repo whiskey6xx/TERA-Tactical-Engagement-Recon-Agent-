@@ -1,0 +1,35 @@
+# macOS access attempts (post-identification).
+#
+# Paths: SSH credentials (bounded), Screen Sharing authentication, SMB shares
+# with default/no password, then AFP. High blast: authentication attempts and
+# remote sessions are noisy; the operator approves.
+# Source: HackTricks macOS; common default-user practice.
+id: soho-macos-access
+name: macOS access
+stage: access
+applies_to: [macos]
+requires: [host:live]
+signature: [service:ssh, service:vnc, service:afp, credential:any]
+noise: medium
+blast: high
+timeout: 900
+success: [credential:any, access:user, access:admin]
+produces: [credential:any, access:user]
+
+steps:
+  - name: ssh credentials
+    tool: cred_test
+    args: {target: "{target}", service: ssh, max_attempts: 3}
+
+  - name: smb shares
+    run: "smbclient -L //{target}/ -N -m SMB3 2>&1 | head -40"
+    keep_going: true
+
+  - name: screen sharing check
+    run: "printf '' | nc -w 3 {target} 5900 2>/dev/null | head -2"
+    keep_going: true
+
+  - name: macos cves
+    tool: vuln_scan
+    args: {target: "{target}", tags: "macos,apple,smb"}
+    keep_going: true

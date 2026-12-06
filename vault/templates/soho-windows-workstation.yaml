@@ -1,0 +1,39 @@
+# A Windows box on the LAN.
+#
+# Proven LAN workflow: enumerate SMB without credentials (signing state, shares,
+# users), try one credential, then move to WinRM for command execution and the
+# expected privilege paths. Signing off is a finding on its own because it makes
+# relay possible.
+id: soho-windows-workstation
+name: SOHO Windows workstation
+stage: identify
+applies_to: [windows]
+signature: [service:smb, service:rdp, service:winrm]
+requires: [service:smb]
+noise: low
+blast: high
+timeout: 900
+success: [credential:smb, smb:signing_off]
+produces: [smb:signing_off, share:smb, credential:smb]
+
+steps:
+  - name: SMB surface
+    tool: smb_enum
+    args: {target: "{target}"}
+
+  - name: anonymous session
+    run: "timeout 40 smbclient -L //{target}/ -N 2>&1 | head -25"
+    keep_going: true
+
+  - name: protocol detail
+    run: "timeout 60 netexec smb {target} 2>&1 | grep -E 'SMB|signing|signatures' | head -10"
+    keep_going: true
+
+  - name: credential attempt
+    tool: cred_test
+    args: {target: "{target}", service: "smb"}
+
+  - name: escalation paths
+    tool: privesc_scan
+    args: {target: "{target}", platform: "windows"}
+    depends_on: credential:smb
