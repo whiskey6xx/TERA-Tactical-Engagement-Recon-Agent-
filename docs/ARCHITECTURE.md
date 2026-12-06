@@ -142,5 +142,5 @@ verbatim evidence.
 ## Limits
 
 The model is a 7–9B on 16 GB. Context is a budget, not a dumping ground:
-dossier + three KB excerpts + tool schema. The campaign exists so the model
+dossier + two KB excerpts + tool schema. The campaign exists so the model
 does not have to remember the engagement; it only has to choose the next move.
