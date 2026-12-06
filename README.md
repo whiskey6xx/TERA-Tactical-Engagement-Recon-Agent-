@@ -8,6 +8,8 @@ network pentesting agent for ordinary hardware.**
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
 [![Local models only](https://img.shields.io/badge/models-local%20only-2ea043.svg)](#models)
 
+<img src="docs/assets/social-card.svg" alt="TERA-NOVA: local-first, MIT, evidence-gated pentest agent. Authorized testing only." width="100%">
+
 > **Strictly for legal, authorized purposes only.** Use TERA-NOVA only on
 > systems you own or have explicit written permission to test. Read
 > [LEGAL.md](LEGAL.md) before your first run. Unauthorized access is illegal in
@@ -355,6 +357,10 @@ class with a template, a KB note and a runbook, validated by
 
 If you find a security issue in TERA itself, use GitHub's private vulnerability
 reporting; see [SECURITY.md](SECURITY.md).
+
+Want to help it reach people? The [outreach kit](outreach/README.md) has
+venue-specific copy, rules and a sequenced launch plan — no spam, one honest
+post per community.
 
 ## Status and roadmap
 

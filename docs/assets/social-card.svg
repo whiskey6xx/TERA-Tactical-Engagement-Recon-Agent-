@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#0b0e11"/>
+  <rect x="0" y="0" width="12" height="630" fill="#3ddc97"/>
+  <text x="80" y="180" font-family="monospace" font-size="86" font-weight="bold" fill="#e6edf3">TERA-NOVA</text>
+  <text x="82" y="235" font-family="monospace" font-size="28" fill="#3ddc97">Tactical Engagement &amp; Reconnaissance Agent</text>
+  <text x="82" y="320" font-family="monospace" font-size="30" fill="#c9d1d9">local-first · MIT · evidence-gated</text>
+  <text x="82" y="370" font-family="monospace" font-size="26" fill="#8b949e">98 templates · 54 runbooks · 41 KB notes</text>
+  <text x="82" y="455" font-family="monospace" font-size="24" fill="#ff7b72">Authorized testing only.</text>
+  <text x="82" y="520" font-family="monospace" font-size="22" fill="#8b949e">github.com/whiskey6xx/TERA-Tactical-Engagement-Recon-Agent-</text>
+  <text x="82" y="575" font-family="monospace" font-size="20" fill="#3ddc97">1.0 mission: single-click install for ordinary hardware</text>
+</svg>
