@@ -33,7 +33,7 @@ Read the full [mission and ethos](MISSION.md).
 
 ## The ethos
 
-Hacking power is concentrated in expensive platforms, closed appliances and
+Security and privacy concentrated in expensive platforms, closed appliances and
 invitation-only communities. That decides who gets to ask questions about a
 network, whose findings are believed, and which research becomes a product.
 
@@ -59,23 +59,13 @@ TERA-NOVA moves that power into the open:
 
 ## Why now
 
-Safety is priced as a subscription. Surveillance is the default. People are
-being snatched off the street by immigration enforcement and dying in detention
-while data brokers sell the map. The network is the infrastructure that makes
-the violence scalable. If you cannot pay for the dashboard, you are told you do
+Safety is priced as a subscription. Surveillance is the default. If you cannot pay for the dashboard, you are told you do
 not deserve to understand the network you already own.
 
 We refuse. This is a tool for the people who were expected to accept the black
 box: tenants, workers, cooperatives, clinics, community networks, small
 businesses, households. It is local, MIT, and runs on hardware that costs less
 than a phone. At 1.0 it should install in one click.
-
-It is **not** a call to attack people or institutions. It is a call to
-understand and defend your own network, with written permission, and to build
-the local crews that can teach each other how.
-
-Read the full [call to action](outreach/CALL-TO-ACTION.md). Then fork it, run it
-on your own network, and teach one person.
 
 ---
 
